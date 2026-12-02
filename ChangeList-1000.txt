@@ -1,3 +1,4 @@
 1.6.1
 - Fixed: part of the terrain could be missing after a mission was started again.
+- Fixed: by day a bright flash could still turn the picture pink or green (one light has a ceiling; fire light and the game's own lights share the limit).
 - Internal clean-up; slightly less CPU load when unseen targets are hidden.

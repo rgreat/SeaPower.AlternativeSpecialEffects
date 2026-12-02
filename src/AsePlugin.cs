@@ -51,7 +51,7 @@ namespace AlternativeSpecialEffects
         readonly ConfigEntry<string>[] _hitModel = new ConfigEntry<string>[HitEffects.Tiers], _hitColor = new ConfigEntry<string>[HitEffects.Tiers];
         readonly ConfigEntry<float>[,] _hitScale = new ConfigEntry<float>[HitEffects.Tiers, HitEffects.Slots.Length];
         internal readonly Dictionary<string, ConfigEntry<float>[]> _funnel = new Dictionary<string, ConfigEntry<float>[]>();
-        internal ConfigEntry<float> _flashPower, _firePower, _dayBright, _densityMin, _densityEnd, _smokeMod, _smokeSev, _smokeLife, _smokeShare, _smokeGrow, _smokeFade, _smokeDens, _bubbles;
+        internal ConfigEntry<float> _flashPower, _firePower, _dayBright, _dayCeiling, _densityMin, _densityEnd, _smokeMod, _smokeSev, _smokeLife, _smokeShare, _smokeGrow, _smokeFade, _smokeDens, _bubbles;
         public static string UserDir { get; private set; }
         internal bool CfgIsNew;                         // the settings file did not exist: the old mods' values are taken over
 
@@ -124,7 +124,8 @@ namespace AlternativeSpecialEffects
             _flashHit = Cfg.Bind("Effects", "HitFlashLight", true, "A short light flash where a gun shell hits (not in the water).");
             _dayBright = Cfg.Bind("Effects", "DayBrightness", 0.5f, "Brightness of the flashes and of the fire light by day, 1 = no dimming. In full sun the lights are multiplied by this (at night they are not changed): the sun and a bright light add up and blow out into white and pink.");
             _flashPower = Cfg.Bind("Effects", "FlashPower", 1f, "Brightness and size of the flashes, 1 = default.");
-            _flashLimit = Cfg.Bind("Effects", "FlashLimit", true, "All the flashes alive at once share a total brightness limit, so many hits together do not over-expose the picture.");
+            _flashLimit = Cfg.Bind("Effects", "FlashLimit", true, "All the lights alive at once (flashes, fire light, and the game's own lights near the camera by day) share a total brightness limit, and one light has a ceiling, so many hits together do not over-expose the picture.");
+            _dayCeiling = Cfg.Bind("Effects", "DayFlashCeiling", 3f, "The brightest a single flash or fire light may be in full sun (at night the ceiling is 15, in between by the sun). Lower it if the glare by day still turns pink or green.");
             _smoke = Cfg.Bind("Effects", "ExtraSmokeEmitters", true,
                 "Number of fire and smoke points by ship length instead of the game's three: under 25 m 1, under 50 m 2, under 75 m 3, from 75 m 5 " +
                 "(one per section, each showing its own section's fire). Ships spawned from now on.");

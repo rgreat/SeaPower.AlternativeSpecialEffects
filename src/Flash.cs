@@ -13,7 +13,21 @@ namespace AlternativeSpecialEffects
         public float Life = 0.1f, Peak = 3f, Hold = 0f, Range = 5f, DayK = 1f; float _t; Light _l;
         // the brightness of all the flashes alive at once (as they ask for it, before the limit): last frame's sum, this frame's sum so far
         static int _frame; static float _sumPrev, _sumNext;
-        internal static float SumPrev { get { return _sumPrev; } }
+        static void Roll() { if (Time.frameCount != _frame) { _frame = Time.frameCount; _sumPrev = _sumNext; _sumNext = 0f; } }
+        internal static float SumPrev { get { Roll(); return _sumPrev; } }
+        /// <summary>A light that takes part in the shared brightness total (flashes, fire lights): adds what it asks for this frame.</summary>
+        internal static void Count(float want) { Roll(); _sumNext += want; }
+        // the camera position, once a frame: only the lights near it count (the same radius as the flashes: ~ 10 nm, 1 unit = 67 m)
+        static int _camFrame = -1; static bool _camOk; static Vector3 _camPos;
+        internal static bool Near(Vector3 pos)
+        {
+            if (Time.frameCount != _camFrame)
+            {
+                _camFrame = Time.frameCount;
+                var cam = Camera.main; _camOk = cam != null; if (_camOk) _camPos = cam.transform.position;
+            }
+            return !_camOk || (_camPos - pos).sqrMagnitude <= 275f * 275f;
+        }
         internal static float Budget = 20f;   // the total the flashes may reach together (before FlashPower)
         // Finished flashes are not destroyed but kept switched off and reused (no new GameObject + Light per shot).
         static readonly Stack<AseFlash> Pool = new Stack<AseFlash>();
@@ -41,9 +55,9 @@ namespace AlternativeSpecialEffects
             {
                 float k = AsePlugin.FlashK(); _l.range = Range * k; float u = _t / Life;
                 float want = Peak * k * DayK * (u <= Hold ? 1f : 1f - (u - Hold) / (1f - Hold));
-                if (Time.frameCount != _frame) { _frame = Time.frameCount; _sumPrev = _sumNext; _sumNext = 0f; }
-                _sumNext += want;
-                _l.intensity = AsePlugin.LimitFlash(want, _sumPrev);
+                want = AsePlugin.CapOne(want);
+                Count(want);
+                _l.intensity = AsePlugin.LimitFlash(want, SumPrev);
             }
         }
     }
@@ -61,17 +75,25 @@ namespace AlternativeSpecialEffects
             _i = _l.intensity; _r = _l.range;
         }
         void OnEnable() { if (_l == null) Grab(); }
+        // a fire light is one of the lights that share the brightness limit with the flashes (when it is near the camera)
+        float Share(float want)
+        {
+            want = AsePlugin.CapOne(want);
+            if (!AseFlash.Near(transform.position)) return want;
+            AseFlash.Count(want);
+            return AsePlugin.LimitFlash(want, AseFlash.SumPrev);
+        }
         void Update()
         {
             if (_l == null) return;
             float day = AsePlugin.DayDim();
-            if (!AsePlugin.FlickerOn()) { _l.intensity = _i * day; _l.range = _r; return; }
+            if (!AsePlugin.FlickerOn()) { _l.intensity = Share(_i * day); _l.range = _r; return; }
             float pw = AsePlugin.FirePower();
             float t = Time.time * (3f + 3f * Strength) + _seed;
             float n = Mathf.PerlinNoise(t, _seed) * 0.6f + Mathf.PerlinNoise(t * 2.7f, _seed + 7f) * 0.4f;   // 0..1
             float depth = Mathf.Clamp01(0.18f * Strength + 0.07f);
             float f = 1f - depth + 2f * depth * n;
-            _l.intensity = Mathf.Max(_i, 0.5f) * pw * f * (0.8f + 0.2f * Strength) * day;
+            _l.intensity = Share(Mathf.Max(_i, 0.5f) * pw * f * (0.8f + 0.2f * Strength) * day);
             _l.range = Mathf.Max(_r, 3f) * (1f + 0.5f * (pw - 1f)) * (0.92f + 0.08f * f);
         }
     }
@@ -82,21 +104,68 @@ namespace AlternativeSpecialEffects
         // Over-exposure: by day the sun and a bright flash add up on light hulls and the sea, the colour channels clip and the glare turns white and pink.
         // The flashes are dimmed with the sun (DayK) and all the flashes alive at once share one total (AseFlash.Budget x FlashPower): when their sum is over it,
         // every flash is scaled down by the same factor. Checked when a flash starts and in its own update: no timer, no polling.
-        static float _dayK = 1f; static int _dayFrame = -1;
+        static float _dayK = 1f, _sun; static int _dayFrame = -1;
         internal static float DayDim()
         {
             if (Time.frameCount == _dayFrame) return _dayK;
             _dayFrame = Time.frameCount;
             var a = Active; if (a == null || a._dayBright == null) { _dayK = 1f; return 1f; }
             float sun = SunLight();
+            _sun = sun < 0f ? 0f : Mathf.Clamp01(sun);
             _dayK = sun < 0f ? 1f : 1f - (1f - Mathf.Clamp(a._dayBright.Value, 0.1f, 1f)) * Mathf.Clamp01(sun);   // night 1, full sun = DayBrightness
             return _dayK;
         }
+        const float OneCapNight = 15f;   // the brightest single light at night: none of the flashes reaches it, so the night picture is as before
+        /// <summary>One light is never brighter than this: at night 15, in full sun DayFlashCeiling (default 3), in between by the sun; x FlashPower.</summary>
+        internal static float CapOne(float want)
+        {
+            var a = Active; if (a == null || a._flashLimit == null || !a._flashLimit.Value) return want;
+            float day = a._dayCeiling == null ? 3f : Mathf.Clamp(a._dayCeiling.Value, 0.5f, OneCapNight);
+            float one = Mathf.Lerp(OneCapNight, day, _sun) * FlashK();
+            if (want > one) { _oneN++; return one; }
+            return want;
+        }
+        /// <summary>The brightness of the lights the game itself has near the camera (explosions, fires of its own, ...): they add up with ours, so by day they take
+        /// their part of the total. Not our lights (flashes, fire lights: they are counted by themselves). Looked up once a second at most, and only by day.</summary>
+        static float _extV, _extNext;
+        static float ExternalLoad()
+        {
+            if (_sun <= 0.05f) return 0f;
+            float t = Time.realtimeSinceStartup;
+            if (t < _extNext) return _extV;
+            _extNext = t + 1f; _extV = 0f;
+            try
+            {
+                var cam = Camera.main; if (cam == null) return 0f;
+                var p = cam.transform.position;
+                foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                {
+                    if (l == null || !l.enabled || l.type == LightType.Directional) continue;
+                    if ((l.transform.position - p).sqrMagnitude > 275f * 275f) continue;
+                    if (l.GetComponent<AseFlash>() != null || l.GetComponent<AseFireFlicker>() != null) continue;
+                    _extV += Mathf.Max(0f, l.intensity);
+                }
+                _extV *= _sun;
+            }
+            catch (Exception e) { Trace("external lights: " + e.Message); }
+            return _extV;
+        }
+        static int _oneN, _limN; static float _limTrace;
         internal static float LimitFlash(float want, float sumPrev)
         {
             var a = Active; if (a == null || a._flashLimit == null || !a._flashLimit.Value) return want;
             float cap = AseFlash.Budget * FlashK() * _dayK;
-            return sumPrev > cap && sumPrev > 0f ? want * cap / sumPrev : want;
+            float ext = ExternalLoad(), tot = sumPrev + ext;
+            if (!(tot > cap) || tot <= 0f) return want;
+            _limN++;
+            float now = Time.realtimeSinceStartup;
+            if (now - _limTrace > 30f)
+            {
+                _limTrace = now;
+                Trace("lights over the day limit: asked " + sumPrev.ToString("0.#") + " + the game's " + ext.ToString("0.#") + " of " + cap.ToString("0.#") + " allowed (" + _limN + " times, " + _oneN + " single lights cut to the ceiling since the last line)");
+                _limN = 0; _oneN = 0;
+            }
+            return want * Mathf.Max(0.2f, cap / tot);
         }
         // The sky singleton is looked up on every call (once per frame through DayDim): a cached instance would be a destroyed object after a save
         // is loaded or another mission starts, and the daylight dimming would silently stop working.
@@ -176,7 +245,7 @@ namespace AlternativeSpecialEffects
                 if (parent != null) go.transform.SetParent(parent, true);
                 var l = go.GetComponent<Light>();
                 float dk = DayDim();
-                l.type = LightType.Point; l.color = col; l.range = range * k; l.intensity = LimitFlash(peak * k * dk, AseFlash.SumPrev + peak * k * dk);
+                l.type = LightType.Point; l.color = col; l.range = range * k; float want = CapOne(peak * k * dk); l.intensity = LimitFlash(want, AseFlash.SumPrev + want);
                 f.Life = life; f.Peak = peak; f.Range = range; f.Hold = hold; f.DayK = dk;
                 go.SetActive(true);
             }

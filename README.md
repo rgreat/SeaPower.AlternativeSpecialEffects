@@ -6,7 +6,7 @@ A Sea Power mod (BepInEx + RATS Keel or Anchor Chain) that collects the special 
 
 **Lights**
 - Muzzle flash of guns, CIWS and machine guns; flash where a shell hits; light that follows a missile booster after launch.
-- Fire light on ships: brighter and flickering by the strength of the fire. Flashes and fire light are dimmed by day.
+- Fire light on ships: brighter and flickering by the strength of the fire. Flashes and fire light are dimmed by day; one light has a brightness ceiling and all the lights near the camera (flashes, fire light, the game's own) share a total limit, so the glare does not turn pink or green.
 
 **Fires and sinking**
 - Fire and smoke points by ship length (1 / 2 / 3 / 5 instead of the game's three), each showing its own section's fire.
