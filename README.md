@@ -20,6 +20,9 @@ A Sea Power mod (BepInEx + RATS Keel or Anchor Chain) that collects the special 
 
 **Guns and view**
 - Machine gun burst and sound-loop fixes, gun hit sound fix.
+- Gun tracers at the angle of the real path: the shell's vertical angle follows the game's own flight calculation from the moment of the shot and then the step it really makes (the game uses the barrel's angle for its first half second).
+- Gun shells on the arc of the fire table (on by default): far shots no longer climb twice as high as the game's own ballistics say and then drop steeply; the hit point and the flight time stay the same.
+- Gun shells at the speed of the fire table (on by default, works with the previous one): fast at first, slower toward the target, as the air drag does it.
 - Targets of other sides that are not seen visually are not drawn in 3D, with their wakes (fading out by themselves) and sonar cables. The camera does not centre on or follow them and returns to the selected one when it becomes visible (off by default). Submarines are included only with a separate option (also off).
 - More visible gun hit effects (10 classes by shell size, with their own effects and sizes, set in the window). Shells in flight get a shape, colour and size by the same classes (so big guns look different from small ones). Blinking red lights on life rafts (each switch works at once).
 

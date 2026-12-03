@@ -98,6 +98,9 @@ namespace AlternativeSpecialEffects
             Add(T3, "grp.view", "Effects/ColourGradingNoDepthMask", "Colour grading without the depth mask", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T4, "grp.hits", "Effects/GunHitEffects", "Spectacular gun hit effects", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T4, "grp.tracers", "Guns/MachineGunBurstFix", "Machine gun tracers in the whole burst", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T4, "grp.tracers", "Guns/TracerPitchFix", "Gun tracers at the angle of the real path", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T4, "grp.tracers", "Guns/ShellPathFix", "Gun shells on the arc of the fire table", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T4, "grp.tracers", "Guns/ShellSpeedFix", "Gun shells at the speed of the fire table", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T4, "grp.tracers", "Guns/MachineGunSoundLoopFix", "Seamless machine gun sound", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T4, "grp.tracers", "Guns/HitSoundFix", "Always play gun hit sound", "", Kind.Bool, 0, 0, 0, "game: off");
             for (int c = 1; c <= HitEffects.Tiers; c++)

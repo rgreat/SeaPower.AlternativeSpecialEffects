@@ -43,7 +43,7 @@ namespace AlternativeSpecialEffects
         internal ConfigEntry<bool> _gradeNoMask;
         internal ConfigEntry<bool> _camOffColor, _camOffUnderwater, _camOffOcclusion, _camOffBloom;
         internal ConfigEntry<bool> _debugEntry, _flashLimit, _flashMissile, _fireFlicker, _flashMuzzle, _flashHit,
-                                   _mgBurstFix, _mgSoundLoop, _hitSoundFix, _smoke, _density, _smokeSort, _smokeCloud, _smokeKeep, _hide3d, _hideSubs, _gunHits, _raftLights;
+                                   _mgBurstFix, _mgSoundLoop, _hitSoundFix, _tracerPitch, _shellPath, _shellSpeed, _smoke, _density, _smokeSort, _smokeCloud, _smokeKeep, _hide3d, _hideSubs, _gunHits, _raftLights;
         internal ConfigEntry<bool> _funnelOn; internal ConfigEntry<float> _funnelGlobal, _funnelGlobalThick, _funnelPowExp, _funnelPowRef, _funnelSizeExp;
         ConfigEntry<string> _funnelShips, _funnelNations;
         readonly ConfigEntry<float>[] _hitUp = new ConfigEntry<float>[HitEffects.Tiers - 1];
@@ -191,6 +191,9 @@ namespace AlternativeSpecialEffects
                 "With HideUnobservedTargets3D on, submarines are hidden too. Off: submarines are always drawn (they are almost never seen visually). Only counts when HideUnobservedTargets3D is on.");
             _mgBurstFix = Cfg.Bind("Guns", "MachineGunBurstFix", true, "Machine guns show their muzzle burst on every shot: a pooled burst effect that is still playing is restarted.");
             _mgSoundLoop = Cfg.Bind("Guns", "MachineGunSoundLoopFix", true, "The looped fire sound of machine guns skips the silent part of its clip (a gap in the middle of a long burst).");
+            _shellPath = Cfg.Bind("Guns", "ShellPathFix", true, "Gun shells fly the arc of the game's own fire table. The game aims the barrel with air drag but flies the shell on a parabola without drag, so far shots climb about twice as high as they should and then fall steeply. The hit point and the time are the same. Changes where the shells fly on the way (new shots only).");
+            _shellSpeed = Cfg.Bind("Guns", "ShellSpeedFix", true, "Gun shells fly with the speed of the game's own fire table: fast at first and slower toward the target, as the air drag does it, instead of a constant speed. Works on the shots that ShellPathFix reshaped. The hit point and the time of flight are the same (new shots only).");
+            _tracerPitch = Cfg.Bind("Guns", "TracerPitchFix", true, "The vertical angle of a gun shell (its tracer) follows the path it really flies: the game turns it by the barrel's angle for the first half second, which can differ from the path.");
             _hitSoundFix = Cfg.Bind("Guns", "HitSoundFix", true, "Gun hits always play their explosion sound: an effect whose sound did not start (pooled instance) is made to play it.");
             _camOffColor = Cfg.Bind("Debug", "CamOffColor", false, "Debug, for finding what changes the smoke colour at the horizon: switches this camera effect of the game off while it is on. Not saved into the game's options.");
             _camOffUnderwater = Cfg.Bind("Debug", "CamOffUnderwater", false, "Debug, for finding what changes the smoke colour at the horizon: switches this camera effect of the game off while it is on. Not saved into the game's options.");
@@ -203,7 +206,7 @@ namespace AlternativeSpecialEffects
             // the order of the window's fields is the table in SettingsWindow; this list is what it loads and saves
             foreach (var en in new ConfigEntryBase[] { _flashMuzzle, _flashHit, _flashMissile, _flashPower, _flashLimit, _dayBright, _fireFlicker, _firePower,
                                                         _gunHits, _raftLights, _smoke, _density, _smokeSort, _smokeCloud, _smokeKeep, _smokeDens, _densityMin, _densityEnd, _smokeMod, _smokeSev, _smokeLife, _smokeShare, _smokeGrow, _smokeFade, _bubbles, _hide3d, _hideSubs,
-                                                        _mgBurstFix, _mgSoundLoop, _hitSoundFix, _gradeNoMask, _debugEntry, _camOffColor, _camOffUnderwater, _camOffOcclusion, _camOffBloom, _language })
+                                                        _mgBurstFix, _mgSoundLoop, _hitSoundFix, _tracerPitch, _shellPath, _shellSpeed, _gradeNoMask, _debugEntry, _camOffColor, _camOffUnderwater, _camOffOcclusion, _camOffBloom, _language })
                 Entries.Add(en);
 
             Loc.Trace = Trace; Loc.Forced = () => _language == null ? "" : _language.Value;
@@ -364,6 +367,7 @@ namespace AlternativeSpecialEffects
             var harmony = new Harmony(PluginGuid);
             const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
             try { HookFireFlicker(harmony, asm); } catch (Exception e) { Warn("Fire flicker failed: " + e.Message); }
+            try { if (!TracerPitch.Init(harmony, asm)) Warn("Tracer pitch: game members not found."); } catch (Exception e) { Warn("Tracer pitch failed: " + e.Message); }
             try { if (!RelocationGuard.Init(harmony, asm)) Warn("Relocation guard: game members not found."); } catch (Exception e) { Warn("Relocation guard failed: " + e.Message); }
             try { if (!HitEffects.Init(harmony, asm)) Warn("Gun hit effects: game members not found; the game's own hit effects stay."); } catch (Exception e) { Warn("Gun hit effects failed: " + e.Message); }
             try { if (!RaftLights.Init(harmony, asm)) Warn("Life raft lights: game members not found; the lights cannot be switched."); } catch (Exception e) { Warn("Life raft lights failed: " + e.Message); }
