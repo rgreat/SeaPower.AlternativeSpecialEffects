@@ -65,6 +65,9 @@ namespace AlternativeSpecialEffects
             D("lbl.Effects/FireFlicker", "Fire light flicker");
             D("lbl.Effects/FireLightPower", "Fire light brightness");
             D("lbl.Guns/MachineGunBurstFix", "Machine gun tracers in the whole burst");
+            D("lbl.Guns/TracerPitchFix", "Gun tracers at the angle of the real path");
+            D("lbl.Guns/ShellPathFix", "Gun shells on the arc of the fire table");
+            D("lbl.Guns/ShellSpeedFix", "Gun shells at the speed of the fire table");
             D("lbl.Guns/MachineGunSoundLoopFix", "Seamless machine gun sound");
             D("lbl.Guns/HitSoundFix", "Always play gun hit sound");
             D("lbl.General/Debug", "Debug trace");
