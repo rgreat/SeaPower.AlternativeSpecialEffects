@@ -6,6 +6,9 @@ A Sea Power mod (BepInEx + RATS Keel or Anchor Chain) that collects the special 
 
 **Lights**
 - Muzzle flash of guns, CIWS and machine guns; flash where a shell hits; light that follows a missile booster after launch.
+- One master switch of the flashes and the fire light changes above (Lights tab, "Custom Lights and flashes", on by default): off = the mod adds no light and changes none, the fire light is as in the game, and the other options of the tab are hidden.
+- One master switch of the fire and smoke changes (Fires and Smoke tab, "Custom Fire and smoke", on by default): off = the ship fire and smoke are as in the game (ships spawned earlier keep their extra fire points until a restart) and the other options of the tab are hidden. The same for the funnel smoke (Funnel Smoke tab, "Custom Funnel smoke", formerly "Funnel smoke by engine type"): off = as in the game, the rest of the tab is hidden.
+- The fixes (machine gun tracers and sound, tracer angle, shell arc and speed, hit sound, colour grading without the depth mask, sinking bubbles stop) are on their own tab, Fixes, with a master switch "Custom Fixes" (first row, on by default; off = all as in the game, the rest of the tab is hidden). The Guns tab has no pages: under "Custom gun hit effects" (renamed from "Spectacular gun hit effects") go the hit effect groups at once.
 - Fire light on ships: brighter and flickering by the strength of the fire. Flashes and fire light are dimmed by day; one light has a brightness ceiling and all the lights near the camera (flashes, fire light, the game's own) share a total limit, so the glare does not turn pink or green.
 
 **Fires and sinking**

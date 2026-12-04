@@ -63,7 +63,7 @@ namespace AlternativeSpecialEffects
         {
             var a = Active; if (a == null || !Enabled) return false;
             var e = burst ? a._mgBurstFix : a._hitSoundFix;
-            return e != null && e.Value;
+            return AsePlugin.FixOn(e);
         }
 
         static void CiwsStartFire(object __instance)
@@ -121,7 +121,7 @@ namespace AlternativeSpecialEffects
         static void CiwsSoundLoop(object ciws)
         {
             var a = Active;
-            if (a == null || !Enabled || a._mgSoundLoop == null || !a._mgSoundLoop.Value) return;
+            if (a == null || !Enabled || !AsePlugin.FixOn(a._mgSoundLoop)) return;
             var ds = R.F(ciws, "_distanceSound");   // the burst is played by an emitter of the distance-sound system
             var snd = ds == null ? null : R.F(ds, "Near");
             if (snd == null || !R.B(R.P(snd, "isPlaying"))) return;

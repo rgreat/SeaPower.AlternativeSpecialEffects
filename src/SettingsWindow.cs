@@ -44,28 +44,30 @@ namespace AlternativeSpecialEffects
         static readonly List<string> Pages = new List<string> { "page.general", "page.engines", "page.ships", "page.nations" };
         static string _curPage = "page.general";
         const string FunnelTab = "tabs.funnel", GunsTab = "tabs.guns";
-        static readonly List<string> GunPages = new List<string> { "page.general", "page.hitfx" };
 
         /// <summary>The pages (strip above the groups) of a tab; null = the tab has none.</summary>
         static List<string> PagesOf(string tab)
         {
-            if (tab == FunnelTab) return Pages;
-            if (tab != GunsTab) return null;
-            string v; bool on = !_work.TryGetValue(HitKey, out v) || !v.Trim().Equals("false", StringComparison.OrdinalIgnoreCase);
-            return on ? GunPages : GunPagesOff;   // the Hit effects page is there only while "Spectacular gun hit effects" is on
+            if (tab == FunnelTab) return MasterOff(tab) ? null : Pages;   // the funnel smoke is off: no pages
+            return null;
         }
         const string HitKey = "Effects/GunHitEffects";
-        static readonly List<string> GunPagesOff = new List<string> { "page.general" };
-        static void Toggled(Field f) { if (f.Key == HitKey) Show(); }
+        /// <summary>The master switch of a tab: with it off the tab shows this one option only (Custom Lights and flashes, Custom Fire and smoke, Custom Funnel smoke).</summary>
+        static readonly Dictionary<string, string> Masters = new Dictionary<string, string>
+            { { "tabs.lights", "Effects/ModLights" }, { "tabs.fires", "Effects/ModSmoke" }, { "tabs.funnel", "FunnelSmoke/Enabled" }, { "tabs.guns", HitKey }, { "tabs.fixes", "Guns/ModFixes" } };
+        static bool MasterOff(string tab)
+        {
+            string key, v;
+            return Masters.TryGetValue(tab, out key) && _work.TryGetValue(key, out v) && v.Trim().Equals("false", StringComparison.OrdinalIgnoreCase);
+        }
+        static bool Hidden(Field f) { string key; return Masters.TryGetValue(f.Tab, out key) && f.Key != key && MasterOff(f.Tab); }
+        static void Toggled(Field f) { if (Masters.ContainsValue(f.Key)) Show(); }
 
         static string PageOf(string group)
         {
             if (group == "grp.funnel") return "page.general";
             if (group == "grp.ships") return "page.ships";
             if (group == "grp.nations") return "page.nations";
-            if (group == "grp.tracers") return "page.general";
-            if (group == "grp.hits") return "page.general";
-            if (group.StartsWith("grp.hitC")) return "page.hitfx";
             return SubGroups.Contains(group) ? "page.engines" : null;
         }
 
@@ -84,7 +86,8 @@ namespace AlternativeSpecialEffects
 
         static SettingsWindow()
         {
-            const string T1 = "tabs.lights", T2 = "tabs.fires", T3 = "tabs.world", T4 = "tabs.guns", T6 = "tabs.funnel", T5 = "tabs.debug";
+            const string T1 = "tabs.lights", T2 = "tabs.fires", T3 = "tabs.world", T4 = "tabs.guns", T6 = "tabs.funnel", T7 = "tabs.fixes", T5 = "tabs.debug";
+            Add(T1, "grp.lightsAll", "Effects/ModLights", "Custom Lights and flashes", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T1, "grp.flashes", "Effects/MuzzleFlashLight", "Light flash when guns fire", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T1, "grp.flashes", "Effects/HitFlashLight", "Light flash when shells hit", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T1, "grp.flashes", "Effects/MissileLaunchFlashLight", "Light of missile boosters at launch", "", Kind.Bool, 0, 0, 0, "game: off");
@@ -94,6 +97,7 @@ namespace AlternativeSpecialEffects
             Add(T1, "grp.fireLight", "Effects/FireFlicker", "Fire light flicker", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T1, "grp.fireLight", "Effects/FireLightPower", "Fire light brightness", "x", Kind.Number, 0.1f, 0.1f, 10f);
             Add(T3, "grp.rafts", "Effects/LifeRaftLights", "Life raft lights", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T2, "grp.smokeAll", "Effects/ModSmoke", "Custom Fire and smoke", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T2, "grp.smoke", "Effects/ExtraSmokeEmitters", "Fire and smoke points by ship length", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T2, "grp.smoke", "Effects/SmokeBySeverity", "Fire look by its strength", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T2, "grp.smoke", "Effects/SmokeStartOpacity", "Small fire smoke at the start", "% of the game's", Kind.Number, 5f, 0f, 100f);
@@ -108,19 +112,11 @@ namespace AlternativeSpecialEffects
             Add(T2, "grp.smoke", "Effects/SmokeFireShare", "Animation part with flames", "% of its length", Kind.Number, 5f, 5f, 95f);
             Add(T2, "grp.smoke", "Effects/SmokeSpreadGrowth", "Late smoke sprites grow", "% · 0 = game", Kind.Number, 10f, 0f, 200f);
             Add(T2, "grp.smoke", "Effects/SmokeSpreadFade", "Growing sprites fade", "% · 0 = game", Kind.Number, 10f, 0f, 300f);
-            Add(T3, "grp.sinking", "Effects/BubblesStopMinutes", "Sinking bubbles stop after", "min · 0 = never", Kind.Number, 1f, 0f, 600f);
             Add(T3, "grp.magazine", "Effects/MagazineEffects", "Magazine explosion effects", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T3, "grp.magazine", "Effects/MagazineEffectSize", "Magazine effect size", "x size of the 3D explosion", Kind.Number, 0.1f, 0.1f, 10f);
             Add(T3, "grp.view", "UI/HideUnobservedTargets3D", "Hide targets that are not seen in 3D", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T3, "grp.view", "UI/HideUnobservedSubmarines3D", "Hide submarines too", "", Kind.Bool, 0, 0, 0, "game: off");
-            Add(T3, "grp.view", "Effects/ColourGradingNoDepthMask", "Colour grading without the depth mask", "", Kind.Bool, 0, 0, 0, "game: off");
-            Add(T4, "grp.hits", "Effects/GunHitEffects", "Spectacular gun hit effects", "", Kind.Bool, 0, 0, 0, "game: off");
-            Add(T4, "grp.tracers", "Guns/MachineGunBurstFix", "Machine gun tracers in the whole burst", "", Kind.Bool, 0, 0, 0, "game: off");
-            Add(T4, "grp.tracers", "Guns/TracerPitchFix", "Gun tracers at the angle of the real path", "", Kind.Bool, 0, 0, 0, "game: off");
-            Add(T4, "grp.tracers", "Guns/ShellPathFix", "Gun shells on the arc of the fire table", "", Kind.Bool, 0, 0, 0, "game: off");
-            Add(T4, "grp.tracers", "Guns/ShellSpeedFix", "Gun shells at the speed of the fire table", "", Kind.Bool, 0, 0, 0, "game: off");
-            Add(T4, "grp.tracers", "Guns/MachineGunSoundLoopFix", "Seamless machine gun sound", "", Kind.Bool, 0, 0, 0, "game: off");
-            Add(T4, "grp.tracers", "Guns/HitSoundFix", "Always play gun hit sound", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T4, "grp.hits", "Effects/GunHitEffects", "Custom gun hit effects", "", Kind.Bool, 0, 0, 0, "game: off");
             for (int c = 1; c <= HitEffects.Tiers; c++)
             {
                 string g = "grp.hitC" + c;
@@ -131,7 +127,16 @@ namespace AlternativeSpecialEffects
                 Add(T4, g, "GunHits/Class" + c + "ShellColor", "Shell colour", string.Join(",", HitEffects.Colors), Kind.Choice, 0, 0, 0);
                 foreach (var sl in HitEffects.Slots) Add(T4, g, "GunHits/Class" + c + sl, "Size", "x", Kind.Number, 0.1f, 0.05f, 10f);
             }
-            Add(T6, "grp.funnel", "FunnelSmoke/Enabled", "Funnel smoke by engine type", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T7, "grp.fixesAll", "Guns/ModFixes", "Custom Fixes", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T7, "grp.fixesAll", "Guns/HitSoundFix", "Always play gun hit sound", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T7, "grp.mg", "Guns/MachineGunBurstFix", "Machine gun tracers in the whole burst", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T7, "grp.mg", "Guns/MachineGunSoundLoopFix", "Seamless machine gun sound", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T7, "grp.traj", "Guns/TracerPitchFix", "Gun tracers at the angle of the real path", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T7, "grp.traj", "Guns/ShellPathFix", "Gun shells on the arc of the fire table", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T7, "grp.traj", "Guns/ShellSpeedFix", "Gun shells at the speed of the fire table", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T7, "grp.sinking", "Effects/BubblesStopMinutes", "Sinking bubbles stop after", "min · 0 = never", Kind.Number, 1f, 0f, 600f);
+            Add(T7, "grp.view", "Effects/ColourGradingNoDepthMask", "Colour grading without the depth mask", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T6, "grp.funnel", "FunnelSmoke/Enabled", "Custom Funnel smoke", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T6, "grp.funnel", "FunnelSmoke/PowerExponent", "Smoke by engine power", "", Kind.Number, 0.1f, 0f, 2f);
             Add(T6, "grp.funnel", "FunnelSmoke/SizeByPower", "Particle size by power", "", Kind.Number, 0.1f, 0f, 2f);
             Add(T6, "grp.funnel", "FunnelSmoke/PowerReference", "Reference power", "hp", Kind.Number, 5000f, 1000f, 500000f);
@@ -181,6 +186,7 @@ namespace AlternativeSpecialEffects
             Add(T6, "grp.ships", "FunnelSmoke/Ships", "Ships", "", Kind.Ships, 0, 0, 0);
             Add(T6, "grp.nations", "FunnelSmoke/Nations", "Nations", "", Kind.Ships, 0, 0, 0);
             Add(T5, "grp.diagnostics", "General/Debug", "Debug trace", "", Kind.Bool, 0, 0, 0);
+            AddAction(T5, "grp.diagnostics", "Debug/DumpOrder", "Dump draw order now", HitEffects.DumpOrder);
             AddAction(T5, "grp.diagnostics", "Debug/ScreenshotTabs", "Screenshot all tabs now", StartShots);
             Add(T5, "grp.testfx", "Debug/TestEffect", "Effect", string.Join(",", MagazineFx.TestEffects), Kind.Choice, 0, 0, 0);
             Add(T5, "grp.testfx", "Debug/TestEffectSize", "Size", "x size of the effect", Kind.Number, 0.1f, 0.001f, 10f);
@@ -190,6 +196,7 @@ namespace AlternativeSpecialEffects
             Add(T5, "grp.diagnostics", "Debug/CamOffOcclusion", "Off: Amplify Occlusion (shading)", "", Kind.Bool, 0, 0, 0);
             Add(T5, "grp.diagnostics", "Debug/CamOffBloom", "Off: Amplify Bloom (glow)", "", Kind.Bool, 0, 0, 0);
             Tabs.Remove(T3); Tabs.Insert(Tabs.IndexOf(T5), T3);   // "Other" goes just before Debug
+            Tabs.Remove(T7); Tabs.Insert(Tabs.IndexOf(T3), T7);   // "Fixes" goes just before Other
         }
 
         // ------------------------------------------------------------ colours (the game's dark panels)
@@ -382,7 +389,7 @@ namespace AlternativeSpecialEffects
             }
             foreach (var f in Fields)
             {
-                if (f.Tab != _curTab) continue;
+                if (f.Tab != _curTab || Hidden(f)) continue;
                 if (tabPages != null && PageOf(f.Group) != _curPage) continue;
                 if (SubGroups.Contains(f.Group))
                 {
@@ -412,7 +419,7 @@ namespace AlternativeSpecialEffects
 
         static bool FieldHit(Field f)
         {
-            return f.Kind != Kind.Ships && _f.Match(Loc.T("lbl." + f.Key));
+            return f.Kind != Kind.Ships && !Hidden(f) && _f.Match(Loc.T("lbl." + f.Key));
         }
 
         static bool TabHasHits(string tab) { foreach (var f in Fields) if (f.Tab == tab && FieldHit(f)) return true; return false; }
@@ -423,7 +430,7 @@ namespace AlternativeSpecialEffects
             string group = null; int n = 0;
             foreach (var f in Fields)
             {
-                if (f.Tab != _curTab || !FieldHit(f)) continue;
+                if (f.Tab != _curTab || Hidden(f) || !FieldHit(f)) continue;
                 FrameworkElement row;
                 try { row = Row(f); } catch (Exception e) { Trace("settings row '" + f.Key + "' failed: " + e); continue; }   // the title of a group goes in only with a row under it
                 if (f.Group != group) { group = f.Group; _body.Children.Add(GroupTitle(Loc.T(group))); }

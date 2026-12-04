@@ -54,8 +54,10 @@ namespace AlternativeSpecialEffects
             D("tabs.lights", "Lights"); D("tabs.fires", "Fires and Smoke"); D("tabs.world", "Other"); D("tabs.guns", "Guns");
             D("tabs.debug", "Debug"); D("tabs.language", "Language");
             D("grp.flashes", "Flashes"); D("grp.hits", "Hit effects"); D("grp.rafts", "Life rafts"); D("grp.fireLight", "Fire light"); D("grp.smoke", "Fire and smoke"); D("grp.sinking", "Sinking");
-            D("grp.view", "3D view"); D("grp.tracers", "Tracers and sound");
+            D("grp.view", "3D view"); D("tabs.fixes", "Fixes"); D("grp.fixesAll", "General"); D("grp.mg", "Machine Guns"); D("grp.traj", "Gun Trajectory"); D("lbl.Guns/ModFixes", "Custom Fixes");
             D("grp.diagnostics", "Diagnostics"); D("grp.language", "Language");
+            D("grp.smokeAll", "Fire and smoke"); D("lbl.Effects/ModSmoke", "Custom Fire and smoke");
+            D("grp.lightsAll", "Lights"); D("lbl.Effects/ModLights", "Custom Lights and flashes");
             D("lbl.Effects/MuzzleFlashLight", "Light flash when guns fire");
             D("lbl.Effects/HitFlashLight", "Light flash when shells hit");
             D("lbl.Effects/MissileLaunchFlashLight", "Light of missile boosters at launch");
@@ -71,7 +73,7 @@ namespace AlternativeSpecialEffects
             D("lbl.Guns/MachineGunSoundLoopFix", "Seamless machine gun sound");
             D("lbl.Guns/HitSoundFix", "Always play gun hit sound");
             D("lbl.General/Debug", "Debug trace");
-            D("lbl.Debug/ScreenshotTabs", "Screenshot all tabs now"); D("btn.run", "Run");
+            D("lbl.Debug/ScreenshotTabs", "Screenshot all tabs now"); D("lbl.Debug/DumpOrder", "Dump draw order now"); D("btn.run", "Run");
             D("lbl.Effects/ColourGradingNoDepthMask", "Colour grading without the depth mask");
             D("lbl.Debug/CamOffColor", "Off: Amplify Color (colour grading)");
             D("lbl.Debug/CamOffUnderwater", "Off: Ceto water post effect");
@@ -93,7 +95,7 @@ namespace AlternativeSpecialEffects
             D("grp.ships", "Single ships - multipliers of the group's funnel smoke"); D("lbl.FunnelSmoke/Ships", "Ships"); D("ships.particles", "Particles"); D("ships.duration", "Duration"); D("ships.lightness", "Lightness"); D("ships.add", "+ Add ship"); D("ships.pick", "a ship from the list, or its ini file name"); D("ships.remove", "Remove: the ship takes the group's values again");
             D("grp.nations", "Countries - multipliers of the group's funnel smoke"); D("lbl.FunnelSmoke/Nations", "Countries"); D("ships.addNation", "+ Add country"); D("ships.pickNation", "a country from the list"); D("ships.removeNation", "Remove: the country takes the group's values again");
             D("ships.thickness", "Thickness"); D("page.general", "General"); D("page.engines", "Engine types"); D("page.ships", "Ships"); D("page.nations", "Countries"); D("page.hitfx", "Hit effects");
-            D("tabs.funnel", "Funnel Smoke"); D("grp.funnel", "Funnel smoke"); D("lbl.FunnelSmoke/Enabled", "Funnel smoke by engine type");
+            D("tabs.funnel", "Funnel Smoke"); D("grp.funnel", "Funnel smoke"); D("lbl.FunnelSmoke/Enabled", "Custom Funnel smoke");
             D("lbl.Effects/SmokeAfterClouds", "Smoke and clouds in the right order");
             D("lbl.Effects/SmokeKeepOnStop", "Keep live smoke when the fire stage changes");
             D("lbl.FunnelSmoke/PowerExponent", "Smoke by engine power"); D("unit.FunnelSmoke/PowerExponent", ""); D("lbl.FunnelSmoke/SizeByPower", "Particle size by power"); D("unit.FunnelSmoke/SizeByPower", "");
@@ -148,7 +150,7 @@ namespace AlternativeSpecialEffects
             D("lbl.Effects/BubblesStopMinutes", "Sinking bubbles stop after"); D("unit.Effects/BubblesStopMinutes", "min · 0 = never");
             D("lbl.UI/HideUnobservedTargets3D", "Hide targets that are not seen in 3D");
             D("lbl.UI/HideUnobservedSubmarines3D", "Hide submarines too");
-            D("lbl.Effects/GunHitEffects", "Spectacular gun hit effects");
+            D("lbl.Effects/GunHitEffects", "Custom gun hit effects");
             for (int c = 1; c <= 10; c++)
             {
                 D("grp.hitC" + c, "Class " + c);

@@ -170,12 +170,14 @@ namespace AlternativeSpecialEffects
         static void SpawnPostfix(GameObject __result, object ep)
         {
             if (!_ok || __result == null || ep == null) return;
+            try { FireSmoke.TrackEffect(__result); } catch (Exception e) { Trace("TrackEffect: " + e.Message); }
             try
             {
                 var effect = _epEffect.GetValue(ep);
                 object dummy;
                 if (effect == null || !Managed.TryGetValue(effect, out dummy)) return;
                 var sc = (Vector3)_eScale.GetValue(effect);
+                if (FireSmoke.Verbose != null && FireSmoke.Verbose()) DiagSpawn(__result, sc);
                 bool scaled = Math.Abs(sc.x - 1f) > 0.01f || Math.Abs(sc.y - 1f) > 0.01f || Math.Abs(sc.z - 1f) > 0.01f;
                 foreach (var ps in __result.GetComponentsInChildren<ParticleSystem>(true))
                 {
@@ -186,6 +188,148 @@ namespace AlternativeSpecialEffects
                 }
             }
             catch (Exception e) { Trace("HitEffects.SpawnPostfix: " + e.Message); }
+        }
+
+        static int _diagN, _snapN; static float _snapAt, _snap2;
+        /// <summary>Debug (called every frame): 0.12 s and 0.7 s after a ship hit explosion, the brightest lights within 1 km of the camera - which light tints the picture green.</summary>
+        internal static void DiagTick()
+        {
+            if (Input.GetKeyDown(KeyCode.F9) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)))
+            {   // Ctrl+F9, also on pause: the draw order of the particles around the last ship hit as the camera sees them now (numbered, in the order of the screenshots)
+                DumpOrder();
+            }
+            if (_snapAt <= 0f && _snap2 <= 0f) return;
+            float t = Time.realtimeSinceStartup;
+            if (_snapAt > 0f && t >= _snapAt) { _snapAt = 0f; SnapLights("0.12 s"); SnapOrder("0.12 s"); }
+            else if (_snap2 > 0f && t >= _snap2) { _snap2 = 0f; SnapLights("0.7 s"); SnapOrder("0.7 s"); }
+        }
+        static GameObject _snapGo; static int _manualN;
+        /// <summary>Debug: the particle renderers around a ship hit in the order Unity draws them (sorting order, then queue, then the far ones first):
+        /// which smoke column is drawn after the fireball. "mine" = of the hit effect itself, "T" = in the mod's smoke ordering.</summary>
+        static void SnapOrder(string when)
+        {
+            try
+            {
+                if (FireSmoke.Verbose == null || !FireSmoke.Verbose() || _snapGo == null) return;
+                Trace(OrderText(when));
+            }
+            catch (Exception e) { Trace("HitEffects.SnapOrder: " + e.Message); }
+        }
+
+        /// <summary>Debug tab, "Dump draw order": the same list written to its own file (one per click, to attach to a screenshot); also Ctrl+F9.</summary>
+        public static void DumpOrder()
+        {
+            try
+            {
+                _manualN++;
+                string text = OrderText("dump #" + _manualN);
+                string file = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "AlternativeSpecialEffects.dump-" + DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture) + "-" + _manualN + ".txt");
+                System.IO.File.WriteAllText(file, text + "\n");
+                Trace("draw order written to " + file);
+            }
+            catch (Exception e) { Trace("HitEffects.DumpOrder: " + e.Message); }
+        }
+
+        static string OrderText(string when)
+        {
+            var cam = Camera.main; if (cam == null) return "no main camera";
+            bool hit = _snapGo != null;
+            Vector3 cp = cam.transform.position, c = hit ? _snapGo.transform.position : cp + cam.transform.forward * 10f;
+            var ea = cam.transform.eulerAngles;
+            var rows = new System.Collections.Generic.List<KeyValuePair<float[], string>>();
+            foreach (var r in UnityEngine.Object.FindObjectsByType<ParticleSystemRenderer>(FindObjectsSortMode.None))
+            {
+                if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                var bb = r.bounds;
+                if ((bb.center - c).magnitude - bb.extents.magnitude > 20f) continue;   // within about 1.3 km of the hit
+                var m = r.sharedMaterial; int q = m == null ? 0 : m.renderQueue;
+                float d = (bb.center - cp).magnitude;
+                bool mine = hit && r.transform.IsChildOf(_snapGo.transform);
+                string line = (mine ? "MINE " : "     ") + (FireSmoke.Kind(r) + " ") + "'" + r.name + "' " + (m == null ? "?" : m.name + "/" + (m.shader == null ? "?" : m.shader.name))
+                    + " order " + r.sortingOrder + " queue " + q + " fudge " + r.sortingFudge.ToString("0.#", CultureInfo.InvariantCulture) + " " + r.sortMode
+                    + " dist " + (d * 67f).ToString("0", CultureInfo.InvariantCulture) + " m size " + (bb.extents.magnitude * 67f).ToString("0", CultureInfo.InvariantCulture) + " m";
+                rows.Add(new KeyValuePair<float[], string>(new[] { (float)r.sortingOrder, q, -d }, line));
+            }
+            rows.Sort((x, y) => { for (int i = 0; i < 3; i++) { int k = x.Key[i].CompareTo(y.Key[i]); if (k != 0) return k; } return 0; });
+            var sb = new System.Text.StringBuilder("draw order " + when + " at " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)
+                + (hit ? " around the last ship hit '" + _snapGo.name + "' (" + (_snapGo.activeInHierarchy ? "active" : "NOT active") + ")" : " around the point 10 units in front of the camera (no ship hit yet)")
+                + ", camera " + ((c - cp).magnitude * 67f).ToString("0", CultureInfo.InvariantCulture) + " m from it, angles " + ea.x.ToString("0.0", CultureInfo.InvariantCulture) + " / " + ea.y.ToString("0.0", CultureInfo.InvariantCulture)
+                + ", time scale " + Time.timeScale.ToString("0.##", CultureInfo.InvariantCulture)
+                + "\n  build " + AsePlugin.BuildId + ", " + FireSmoke.Stats() + "\n  options: Custom Fire and smoke " + FireSmoke.Custom() + ", columns overlap " + FireSmoke.SortFix() + ", smoke and clouds " + FireSmoke.AfterClouds() + ", Custom Funnel smoke " + FireSmoke.FunnelOn()
+                + "\n  (first = drawn first; MINE = the hit effect itself, T = smoke column, E = spawned effect, drawn above all columns) renderers " + rows.Count);
+            int n = 0;
+            foreach (var kv in rows) { if (++n > 60) { sb.Append("\n  ..."); break; } sb.Append("\n  ").Append(kv.Value); }
+            return sb.ToString();
+        }
+        static void SnapLights(string when)
+        {
+            try
+            {
+                if (FireSmoke.Verbose == null || !FireSmoke.Verbose()) return;
+                _snapN++;
+                var cam = Camera.main; if (cam == null) return;
+                var p = cam.transform.position;
+                var list = new System.Collections.Generic.List<Light>();
+                int all = 0;
+                foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                {
+                    if (l == null || !l.enabled || !l.gameObject.activeInHierarchy || l.type == LightType.Directional) continue;
+                    if ((l.transform.position - p).sqrMagnitude > 15f * 15f) continue;   // 1 km (1 unit = 67 m)
+                    all++; list.Add(l);
+                }
+                list.Sort((a, b2) => b2.intensity.CompareTo(a.intensity));
+                var sb = new System.Text.StringBuilder("lights " + when + " after a ship hit: " + all + " near the camera");
+                for (int i = 0; i < list.Count && i < 8; i++)
+                {
+                    var l = list[i];
+                    string path = l.name; var tr = l.transform.parent; for (int d = 0; d < 3 && tr != null; d++, tr = tr.parent) path = tr.name + "/" + path;
+                    sb.Append(" | '").Append(path).Append("' ").Append(l.type).Append(" i=").Append(l.intensity.ToString("0.##", CultureInfo.InvariantCulture))
+                      .Append(" r=").Append(l.range.ToString("0.#", CultureInfo.InvariantCulture)).Append(" col=").Append(l.color)
+                      .Append(" d=").Append(((l.transform.position - p).magnitude * 67f).ToString("0", CultureInfo.InvariantCulture)).Append(" m")
+                      .Append(l.GetComponent<AseFlash>() != null ? " ASEFLASH" : l.GetComponentInParent<AseFireFlicker>() != null ? " ASEFIRE" : "")
+                      .Append(l.GetComponentInParent<ParticleSystem>() != null ? " inPS" : "");
+                }
+                Trace(sb.ToString());
+            }
+            catch (Exception e) { Trace("HitEffects.SnapLights: " + e.Message); }
+        }
+        /// <summary>Debug: what a spawned effect of ours brings - its lights (intensity, range, colour), additive materials (_Multiplier, _Color), the distance to the camera, the
+        /// scale and the day limiter's state. For the "explosion has a green tint" case (green blobs on a ship hit by 152 mm). At most 400 lines per run.</summary>
+        static void DiagSpawn(GameObject go, Vector3 sc)
+        {
+            if (_diagN >= 400) return;
+            _diagN++;
+            try
+            {
+                if (go.name.IndexOf("hit_ship", StringComparison.OrdinalIgnoreCase) >= 0 && _snapN < 40) { _snapGo = go; _snapAt = Time.realtimeSinceStartup + 0.12f; _snap2 = Time.realtimeSinceStartup + 0.7f; }
+                var cam = Camera.main;
+                float dist = cam == null ? -1f : (cam.transform.position - go.transform.position).magnitude;
+                var sb = new System.Text.StringBuilder("hit effect '" + go.name + "' scale " + sc.x.ToString("0.##", CultureInfo.InvariantCulture)
+                    + " camera " + (dist < 0f ? "?" : (dist * 67f).ToString("0", CultureInfo.InvariantCulture) + " m") + " sun " + AsePlugin.DaySun().ToString("0.00", CultureInfo.InvariantCulture)
+                    + " game lights " + AsePlugin.GameLights().ToString("0.#", CultureInfo.InvariantCulture));
+                int n = 0; float sum = 0f;
+                foreach (var l in go.GetComponentsInChildren<Light>(true))
+                {
+                    n++; sum += l.intensity;
+                    if (n <= 4) sb.Append(" | light '").Append(l.name).Append("' ").Append(l.type).Append(" i=").Append(l.intensity.ToString("0.##", CultureInfo.InvariantCulture))
+                        .Append(" r=").Append(l.range.ToString("0.#", CultureInfo.InvariantCulture)).Append(" col=").Append(l.color);
+                }
+                sb.Append(" | lights ").Append(n).Append(" sum i=").Append(sum.ToString("0.#", CultureInfo.InvariantCulture));
+                var seen = new System.Collections.Generic.HashSet<Material>();
+                int m = 0;
+                foreach (var r in go.GetComponentsInChildren<ParticleSystemRenderer>(true))
+                {
+                    var mat = r.sharedMaterial;
+                    if (mat == null || !seen.Add(mat)) continue;
+                    if (++m > 6) break;
+                    sb.Append(" | mat '").Append(mat.name).Append("' ").Append(mat.shader == null ? "?" : mat.shader.name);
+                    if (mat.HasProperty("_Multiplier")) sb.Append(" mult=").Append(mat.GetFloat("_Multiplier").ToString("0.#", CultureInfo.InvariantCulture));
+                    if (mat.HasProperty("_Color")) sb.Append(" col=").Append(mat.GetColor("_Color"));
+                    if (mat.HasProperty("_TintColor")) sb.Append(" tint=").Append(mat.GetColor("_TintColor"));
+                }
+                Trace(sb.ToString());
+            }
+            catch (Exception e) { Trace("HitEffects.DiagSpawn: " + e.Message); }
         }
 
         // ------------------------------------------------------------ own collections

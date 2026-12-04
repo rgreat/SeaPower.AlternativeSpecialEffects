@@ -42,7 +42,9 @@ namespace AlternativeSpecialEffects
         internal ConfigEntry<string> _language;
         internal ConfigEntry<bool> _gradeNoMask, _magFx;
         internal ConfigEntry<bool> _camOffColor, _camOffUnderwater, _camOffOcclusion, _camOffBloom;
-        internal ConfigEntry<bool> _debugEntry, _flashLimit, _flashMissile, _fireFlicker, _flashMuzzle, _flashHit,
+        /// <summary>A gun fix is on: the Fixes master switch and the fix itself.</summary>
+        internal static bool FixOn(ConfigEntry<bool> e) { var a = Active; return a != null && a._modFixes != null && a._modFixes.Value && e != null && e.Value; }
+        internal ConfigEntry<bool> _debugEntry, _modLights, _modSmoke, _modFixes, _flashLimit, _flashMissile, _fireFlicker, _flashMuzzle, _flashHit,
                                    _mgBurstFix, _mgSoundLoop, _hitSoundFix, _tracerPitch, _shellPath, _shellSpeed, _smoke, _density, _smokeSort, _smokeCloud, _smokeKeep, _hide3d, _hideSubs, _gunHits, _raftLights;
         internal ConfigEntry<bool> _funnelOn; internal ConfigEntry<float> _funnelGlobal, _funnelGlobalThick, _funnelPowExp, _funnelPowRef, _funnelSizeExp;
         ConfigEntry<string> _funnelShips, _funnelNations;
@@ -118,6 +120,7 @@ namespace AlternativeSpecialEffects
             _inst = this;
             OpenSettingsFile();
 
+            _modLights = Cfg.Bind("Effects", "ModLights", true, "Master switch of everything the mod does with lights: its flashes (guns, missile boosters, shell hits) and the changes of the fire light (flicker, brightness, day dimming, limits). Off = none of it: the lights are as in the game.");
             _fireFlicker = Cfg.Bind("Effects", "FireFlicker", true, "The light of a fire on a ship flickers, deeper and faster the stronger the fire (small / moderate / severe).");
             _firePower = Cfg.Bind("Effects", "FireLightPower", 3f, "Brightness of the fire light on ships (the game's own fire light multiplied; its range grows too). 1 = the game's.");
             _flashMuzzle = Cfg.Bind("Effects", "MuzzleFlashLight", true, "A short light flash at the muzzle when guns, CIWS and machine guns fire (visible at night).");
@@ -127,6 +130,7 @@ namespace AlternativeSpecialEffects
             _flashPower = Cfg.Bind("Effects", "FlashPower", 1f, "Brightness and size of the flashes, 1 = default.");
             _flashLimit = Cfg.Bind("Effects", "FlashLimit", true, "All the lights alive at once (flashes, fire light, and the game's own lights near the camera by day) share a total brightness limit, and one light has a ceiling, so many hits together do not over-expose the picture.");
             _dayCeiling = Cfg.Bind("Effects", "DayFlashCeiling", 3f, "The brightest a single flash or fire light may be in full sun (at night the ceiling is 15, in between by the sun). Lower it if the glare by day still turns pink or green.");
+            _modSmoke = Cfg.Bind("Effects", "ModSmoke", true, "Master switch of everything the mod changes in the fire and smoke of ships (extra fire points, the look by the fire's strength, density, lifetime, smoke order and the rest). Off = the fire and smoke are as in the game (ships spawned before keep their fire points), and the other options of the Fires and Smoke tab are hidden.");
             _smoke = Cfg.Bind("Effects", "ExtraSmokeEmitters", true,
                 "Number of fire and smoke points by ship length instead of the game's three: under 25 m 1, under 50 m 2, under 75 m 3, from 75 m 5 " +
                 "(one per section, each showing its own section's fire). Ships spawned from now on.");
@@ -196,6 +200,7 @@ namespace AlternativeSpecialEffects
                 "Do not draw in the 3D view the targets of other sides that are not observed visually (known by radar, sonar or data only). Your own units are always drawn.");
             _hideSubs = Cfg.Bind("UI", "HideUnobservedSubmarines3D", false,
                 "With HideUnobservedTargets3D on, submarines are hidden too. Off: submarines are always drawn (they are almost never seen visually). Only counts when HideUnobservedTargets3D is on.");
+            _modFixes = Cfg.Bind("Guns", "ModFixes", true, "Master switch of the gun fixes (machine gun tracers and sound, tracer angle, shell arc and speed, hit sound, colour grading without the depth mask, sinking bubbles stop). Off = all of them are off, as in the game, and the other options of the Fixes tab are hidden.");
             _mgBurstFix = Cfg.Bind("Guns", "MachineGunBurstFix", true, "Machine guns show their muzzle burst on every shot: a pooled burst effect that is still playing is restarted.");
             _mgSoundLoop = Cfg.Bind("Guns", "MachineGunSoundLoopFix", true, "The looped fire sound of machine guns skips the silent part of its clip (a gap in the middle of a long burst).");
             _shellPath = Cfg.Bind("Guns", "ShellPathFix", true, "Gun shells fly the arc of the game's own fire table. The game aims the barrel with air drag but flies the shell on a parabola without drag, so far shots climb about twice as high as they should and then fall steeply. The hit point and the time are the same. Changes where the shells fly on the way (new shots only).");
@@ -211,7 +216,7 @@ namespace AlternativeSpecialEffects
                 "Language of the mod's texts: a code of a game language (en, ru ...); empty = the game's own language. The texts are in the files lang/<code>.ini in the mod folder - edit them to translate.");
 
             // the order of the window's fields is the table in SettingsWindow; this list is what it loads and saves
-            foreach (var en in new ConfigEntryBase[] { _flashMuzzle, _flashHit, _flashMissile, _flashPower, _flashLimit, _dayBright, _fireFlicker, _firePower,
+            foreach (var en in new ConfigEntryBase[] { _modLights, _modSmoke, _modFixes, _flashMuzzle, _flashHit, _flashMissile, _flashPower, _flashLimit, _dayBright, _fireFlicker, _firePower,
                                                         _gunHits, _raftLights, _magFx, _magSize, _testEffect, _testSize, _smoke, _density, _smokeSort, _smokeCloud, _smokeKeep, _smokeDens, _densityMin, _densityEnd, _smokeMod, _smokeSev, _smokeLife, _smokeShare, _smokeGrow, _smokeFade, _bubbles, _hide3d, _hideSubs,
                                                         _mgBurstFix, _mgSoundLoop, _hitSoundFix, _tracerPitch, _shellPath, _shellSpeed, _gradeNoMask, _debugEntry, _camOffColor, _camOffUnderwater, _camOffOcclusion, _camOffBloom, _language })
                 Entries.Add(en);
@@ -249,6 +254,7 @@ namespace AlternativeSpecialEffects
         {
             if (!_patchTried) TryPatch();
             try { SettingsWindow.Tick(); } catch (Exception e) { Trace("settings tick: " + e.Message); }
+            if (_debug) HitEffects.DiagTick();
         }
 
         // ------------------------------------------------------------ modules and their settings
@@ -278,7 +284,8 @@ namespace AlternativeSpecialEffects
             HitEffects.ShellSize = t => _hitSize[t].Value; HitEffects.ShellModel = t => _hitModel[t].Value; HitEffects.ShellColor = t => _hitColor[t].Value;
             RaftLights.Trace = Trace; RaftLights.Want = () => Enabled && _raftLights.Value;
             FireSmoke.Trace = Trace; FireSmoke.Verbose = () => _debug;
-            FireSmoke.IsEnabled = () => Enabled && _smoke.Value;
+            FireSmoke.Custom = () => Enabled && _modSmoke.Value;
+            FireSmoke.IsEnabled = () => Enabled && _modSmoke.Value && _smoke.Value;
             FireSmoke.FunnelGlobal = () => _funnelGlobal.Value;
             FireSmoke.FunnelGlobalThick = () => _funnelGlobalThick.Value; FireSmoke.FunnelPowerExp = () => _funnelPowExp.Value; FireSmoke.FunnelPowerRef = () => _funnelPowRef.Value; FireSmoke.FunnelSizeExp = () => _funnelSizeExp.Value;
             FireSmoke.FunnelOn = () => Enabled && _funnelOn.Value;
@@ -291,13 +298,13 @@ namespace AlternativeSpecialEffects
                 p[0] = e[0].Value; p[1] = e[1].Value; p[2] = e[2].Value / 100f; p[3] = e[3].Value / 100f; p[4] = e[4].Value; p[5] = e[5].Value; p[6] = e[6].Value; p[7] = e[7].Value;
                 return p;
             };
-            FireSmoke.SortFix = () => Enabled && _smokeSort.Value; FireSmoke.AfterClouds = () => Enabled && _smokeCloud.Value; FireSmoke.KeepOnStop = () => Enabled && _smokeKeep.Value;
-            FireSmoke.DensityFactor = () => Enabled ? Math.Max(0f, Math.Min(100f, _smokeDens.Value)) : 1f;
-            FireSmoke.LifeFactor = () => Enabled ? Math.Max(1f, Math.Min(100f, _smokeLife.Value)) : 1f;
-            FireSmoke.DensityOn = () => Enabled && _density.Value;
+            FireSmoke.SortFix = () => Enabled && _smokeSort.Value; FireSmoke.AfterClouds = () => Enabled && _smokeCloud.Value; FireSmoke.KeepOnStop = () => Enabled && _modSmoke.Value && _smokeKeep.Value;
+            FireSmoke.DensityFactor = () => Enabled && _modSmoke.Value ? Math.Max(0f, Math.Min(100f, _smokeDens.Value)) : 1f;
+            FireSmoke.LifeFactor = () => Enabled && _modSmoke.Value ? Math.Max(1f, Math.Min(100f, _smokeLife.Value)) : 1f;
+            FireSmoke.DensityOn = () => Enabled && _modSmoke.Value && _density.Value;
             HideUnseen.Trace = Trace; HideUnseen.IsEnabled = () => Enabled && _hide3d.Value; HideUnseen.HideSubs = () => _hideSubs.Value;
             MagazineFx.Trace = Trace; MagazineFx.Log = m => { Say(m); Trace(m); }; MagazineFx.IsEnabled = () => Enabled && _magFx.Value; MagazineFx.Scale = () => Math.Max(0.01f, _magSize.Value);
-            BubblesOff.Trace = Trace; BubblesOff.IsEnabled = () => Enabled && _bubbles.Value > 0f;
+            BubblesOff.Trace = Trace; BubblesOff.IsEnabled = () => Enabled && _modFixes.Value && _bubbles.Value > 0f;
             BubblesOff.Minutes = () => Math.Max(0f, _bubbles.Value);
         }
 
@@ -306,7 +313,7 @@ namespace AlternativeSpecialEffects
         {
             FireSmoke.CamOff = () => { var l = new List<string>(); if (_camOffColor.Value) l.Add("AmplifyColorEffect"); if (_camOffUnderwater.Value) l.Add("UnderWaterPostEffect"); if (_camOffOcclusion.Value) l.Add("AmplifyOcclusionEffect"); if (_camOffBloom.Value) l.Add("AmplifyBloomEffect"); return l; };
             FireSmoke.CamOffVersion++;
-            ColourGrading.NoDepthMask = () => Enabled && _gradeNoMask.Value;
+            ColourGrading.NoDepthMask = () => Enabled && _modFixes.Value && _gradeNoMask.Value;
             HitEffects.Sync(); RaftLights.Sync();
             FireSmoke.StartOpacity = Pct(_densityMin.Value, 0f, 100f);
             FireSmoke.EndOpacity = Pct(_densityEnd.Value, 0f, 100f);
@@ -352,7 +359,7 @@ namespace AlternativeSpecialEffects
         static void SmokeCreatePostfix(object __instance, object fireEffect)
         {
             if (_debug) { try { FireSmoke.DumpEffect(fireEffect); } catch { } }   // before our changes: the game's own values
-            try { FireSmoke.Prolong(fireEffect); FireSmoke.RandomSeed(fireEffect); } catch (Exception e) { Trace("SmokeCreate: " + e.Message); }
+            try { FireSmoke.Prolong(fireEffect); if (FireSmoke.Custom()) FireSmoke.RandomSeed(fireEffect); } catch (Exception e) { Trace("SmokeCreate: " + e.Message); }
         }
         static IEnumerable<CodeInstruction> SmokeDeactivateTranspiler(IEnumerable<CodeInstruction> ins) { return FireSmoke.DeactivateTranspiler(ins); }
         static IEnumerable<CodeInstruction> SmokeCreateTranspiler(IEnumerable<CodeInstruction> ins) { return FireSmoke.CreateFireEffectTranspiler(ins); }

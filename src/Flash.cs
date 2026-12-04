@@ -66,7 +66,7 @@ namespace AlternativeSpecialEffects
     public sealed class AseFireFlicker : MonoBehaviour
     {
         public float Strength = 1f;   // 0.5 small, 1 moderate, 1.6 severe
-        Light _l; float _i, _r, _seed;
+        Light _l; float _i, _r, _seed; float _gi, _gr; bool _touched;   // _gi/_gr: the game's own values, taken just before the first change
         void Awake() { _seed = UnityEngine.Random.value * 100f; Grab(); }
         void Grab()
         {
@@ -86,6 +86,9 @@ namespace AlternativeSpecialEffects
         void Update()
         {
             if (_l == null) return;
+            // master switch off: the game's own light (put back only if this component changed it; the component stays, so the switch works both ways at once)
+            if (!AsePlugin.LightsOn()) { if (_touched) { _l.intensity = _gi; _l.range = _gr; _touched = false; } return; }
+            if (!_touched) { _gi = _l.intensity; _gr = _l.range; _touched = true; }
             float day = AsePlugin.DayDim();
             if (!AsePlugin.FlickerOn()) { _l.intensity = Share(_i * day); _l.range = _r; return; }
             float pw = AsePlugin.FirePower();
@@ -128,6 +131,9 @@ namespace AlternativeSpecialEffects
         /// <summary>The brightness of the lights the game itself has near the camera (explosions, fires of its own, ...): they add up with ours, so by day they take
         /// their part of the total. Not our lights (flashes, fire lights: they are counted by themselves). Looked up once a second at most, and only by day.</summary>
         static float _extV, _extNext;
+        /// <summary>Debug accessors (HitEffects.DiagSpawn): the sun 0..1 and the last looked up load of the game's own lights.</summary>
+        internal static float DaySun() { DayDim(); return _sun; }
+        internal static float GameLights() { return _extV; }
         static float ExternalLoad()
         {
             if (_sun <= 0.05f) return 0f;
@@ -193,6 +199,8 @@ namespace AlternativeSpecialEffects
             }
             catch { return -1f; }
         }
+        /// <summary>The master switch (Lights tab): off = the mod adds no flash and does not touch the game's lights.</summary>
+        internal static bool LightsOn() { var a = Active; return a == null || a._modLights == null || a._modLights.Value; }
         internal static float FirePower() { var a = Active; return a != null && a._firePower != null ? Mathf.Max(a._firePower.Value, 0.1f) : 1f; }
         internal static bool FlickerOn() { var a = Active; return a != null && a._fireFlicker != null && a._fireFlicker.Value; }
 
@@ -225,7 +233,7 @@ namespace AlternativeSpecialEffects
 
         static bool FlashOn(int kind)
         {
-            var a = Active; if (a == null || !Enabled) return false;
+            var a = Active; if (a == null || !Enabled || !LightsOn()) return false;
             var e = kind == 1 ? a._flashMuzzle : kind == 2 ? a._flashMissile : a._flashHit;
             return e != null && e.Value;
         }

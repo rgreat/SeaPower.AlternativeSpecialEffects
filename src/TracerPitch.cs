@@ -114,7 +114,7 @@ namespace AlternativeSpecialEffects
             {
                 var a = AsePlugin.Active; if (a == null) return;
                 try { ShellPath.Apply(__instance); } catch (Exception ex) { AsePlugin.TraceLine("ShellPath: " + ex.Message); }      // the option inside; before the angle is read from the script
-                if (a._tracerPitch == null || !a._tracerPitch.Value || ShellPath.IsReshaped(__instance)) return;      // a reshaped shot leaves along the barrel's angle already
+                if (!AsePlugin.FixOn(a._tracerPitch) || ShellPath.IsReshaped(__instance)) return;      // a reshaped shot leaves along the barrel's angle already
                 object pi = _inst != null ? _inst(__instance) : _instField.GetValue(__instance);
                 var go = pi == null ? null : (_obj != null ? _obj(pi) : _objField.GetValue(pi) as GameObject);
                 if (go == null || !ScriptPitch(__instance, out float path)) return;
@@ -129,7 +129,7 @@ namespace AlternativeSpecialEffects
         {
             try
             {
-                var a = AsePlugin.Active; if (a == null || a._tracerPitch == null || !a._tracerPitch.Value) return;
+                var a = AsePlugin.Active; if (a == null || !AsePlugin.FixOn(a._tracerPitch)) return;
                 // the game turns the shell by the barrel's angle only for the first half second; after that its own angle comes from the step, as ours would
                 double age = 0.0;
                 if (_haveScript)

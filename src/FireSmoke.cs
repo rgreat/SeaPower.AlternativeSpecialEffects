@@ -24,6 +24,7 @@ namespace AlternativeSpecialEffects
     /// </summary>
     static class FireSmoke
     {
+        public static Func<bool> Custom = () => true;          // [Effects] ModSmoke: the master switch of the fire and smoke changes
         public static Func<bool> IsEnabled = () => false;
         public static Func<bool> AfterClouds = () => false;   // [Effects] SmokeAfterClouds
         public static Func<bool> SortFix = () => false;       // [Effects] SmokeSortFix
@@ -166,7 +167,7 @@ namespace AlternativeSpecialEffects
                 }
                 ProlongAll(comp);
                 Funnel(comp, sys);
-                if (Verbose()) DumpFunnel(comp);
+                if (SmokeDebugLog && Verbose()) DumpFunnel(comp);
                 bool density = DensityOn();
                 if (density)
                 {
@@ -190,7 +191,7 @@ namespace AlternativeSpecialEffects
                     }
                     if (_dimmed) ResetLooks();
                 }
-                if (Verbose()) Probe(comp, sys);
+                if (SmokeDebugLog && Verbose()) Probe(comp, sys);
             }
             catch (Exception e) { Trace("FireSmoke.Tick: " + e.Message); }
         }
@@ -214,7 +215,7 @@ namespace AlternativeSpecialEffects
 
         static void ProlongAll(object comp)
         {
-            var cam = Camera.main; bool sort = (SortFix() || AfterClouds()) && cam != null;
+            var cam = Camera.main; bool sort = Custom() && (SortFix() || AfterClouds()) && cam != null;
             if (_fireSets == null) _fireSets = new[] { _small, _moderate, _severe };
             foreach (var f in _fireSets)
             {
@@ -273,7 +274,7 @@ namespace AlternativeSpecialEffects
             return front > back ? -1 : 1;
         }
 
-        sealed class SortSys { public Renderer R; public float Base, Now; public int BaseOrd, NowOrd; }
+        sealed class SortSys { public Renderer R; public float Base, Now; public int BaseOrd, NowOrd; public bool Eff; }
         static readonly ConditionalWeakTable<object, List<SortSys>> Sorts = new ConditionalWeakTable<object, List<SortSys>>();
         static PropertyInfo _sFudge;
 
@@ -302,22 +303,92 @@ namespace AlternativeSpecialEffects
         }
 
         /// <summary>A smoke column (a fire effect or a funnel's smoke): its renderers are listed once and then ordered before every frame; off - the game's values back.</summary>
-        static void Track(object key, bool on, Func<List<Renderer>> make)
+        static readonly ConditionalWeakTable<Renderer, object> OrigOrd = new ConditionalWeakTable<Renderer, object>();
+        static readonly HashSet<List<SortSys>> EffLists = new HashSet<List<SortSys>>();   // the lists of the hit / spawn effects (drawn above all the columns)
+
+        /// <summary>The game's own sortingOrder of a renderer, taken the first time the mod sees it. A renderer can be in two lists (the trace of 2026-12-04: the fire
+        /// systems stood at 2002..2013 = the +1000 of the side applied twice): the second list took the already changed order as the game's one.</summary>
+        static int GameOrder(Renderer r)
+        {
+            object o;
+            if (!OrigOrd.TryGetValue(r, out o)) { o = r.sortingOrder; OrigOrd.Add(r, o); }
+            return (int)o;
+        }
+
+        static void Track(object key, bool on, Func<List<Renderer>> make, bool effect = false)
         {
             List<SortSys> l;
             if (!Sorts.TryGetValue(key, out l))
             {
                 if (!on) return;
-                l = new List<SortSys>(); Sorts.Add(key, l); Active.Add(l); Seq[l] = _seq++;
+                l = new List<SortSys>(); Sorts.Add(key, l); Active.Add(l); Seq[l] = _seq++; if (effect) EffLists.Add(l);
                 foreach (var r in make())
                 {
                     if (_sFudge == null) _sFudge = r.GetType().GetProperty("sortingFudge");
                     float b = _sFudge == null ? 0f : Convert.ToSingle(_sFudge.GetValue(r, null));
-                    l.Add(new SortSys { R = r, Base = b, Now = b, BaseOrd = r.sortingOrder, NowOrd = r.sortingOrder });
+                    int go = GameOrder(r);
+                    l.Add(new SortSys { R = r, Base = b, Now = b, BaseOrd = go, NowOrd = r.sortingOrder, Eff = effect });
                 }
+                if (l.Count == 0) { Active.Remove(l); Seq.Remove(l); EffLists.Remove(l); Sorts.Remove(key); return; }   // nothing of the effect takes part (a splash, a smoke puff)
             }
             else if (on && !Seq.ContainsKey(l)) { Active.Add(l); Seq[l] = _seq++; }   // dropped when sorting was switched off
             if (!on) Apply(l, false, 0, 0);
+        }
+
+        // WHY the explosions are part of the ordering. The fireballs of hits are ADDITIVE (fx_fireball, aerial_explosion, Additive (Soft)): what they add to depends on what is
+        // already in the frame under them. Over dark smoke drawn BEFORE them (smoke behind the explosion) orange + dark = orange; over the blue sea or sky orange + blue is
+        // yellow-green (R+G high, B low... added to a cyan background). The game sorts the smoke columns and the explosions together by distance (all order 0, queue 3000),
+        // so the smoke behind a fireball is always drawn first. Our sortingOrder (+-1000 by the clouds, the rank) put the columns in their own groups, so a column behind the
+        // fireball could be drawn after it: the fireball was added to the blue first and the smoke (alpha) only covered it - a green fringe along the smoke edges.
+        // So every effect of EffectsManager.spawnEffect (the pooled ones too) is one more "column" of the ordering: the same side, the same rank by the exact distance.
+
+        /// <summary>Postfix of EffectsManager.spawnEffect: the effect takes part in the smoke ordering (its particle renderers get the order of its place among the columns).</summary>
+        /// <summary>Debug: the renderer is in the mod's smoke ordering.</summary>
+        /// <summary>Debug: "E" = in the list of a spawned effect (drawn above all the columns), "T" = a smoke column, "-" = not tracked.</summary>
+        internal static string Kind(Renderer r)
+        {
+            foreach (var l in Active) foreach (var s in l) if (ReferenceEquals(s.R, r)) return s.Eff ? "E" : "T";
+            return "-";
+        }
+        internal static string Stats() { return "tracked lists " + Active.Count + ", effect lists " + EffLists.Count + ", last top order " + _top + ", effects ranked " + _effN; }
+        static int _top, _effN;
+        static bool IsEff(List<SortSys> l) { return l.Count > 0 && l[0].Eff; }
+        static bool _preErr;
+
+        internal static bool IsTracked(Renderer r)
+        {
+            foreach (var l in Active) foreach (var s in l) if (ReferenceEquals(s.R, r)) return true;
+            return false;
+        }
+
+        /// <summary>Only the FIERY part of an explosion (fireball, flare, sparks, the fire sprites) is drawn above the smoke columns. The smoke that follows, the trails, the debris, the
+        /// distortion and every water splash keep the game's order (they are not in the ordering at all).</summary>
+        static bool IsFireball(Renderer r)
+        {
+            var m = r.sharedMaterial;
+            string n = (r.name ?? "").ToLowerInvariant(), mn = m == null ? "" : (m.name ?? "").ToLowerInvariant(), sh = m == null || m.shader == null ? "" : m.shader.name.ToLowerInvariant();
+            foreach (var k in new[] { "smoke", "splash", "water", "spike", "debris", "distortion", "trail", "bubble", "foam", "mist", "spray" })
+                if (n.Contains(k) || mn.Contains(k)) return false;
+            foreach (var k in new[] { "fireball", "flare", "spark", "explosion", "fire", "fx_hit" })
+                if (n.Contains(k) || mn.Contains(k)) return true;
+            return sh.Contains("additive");
+        }
+
+        static bool IsFireName(string n) { return n != null && n.StartsWith("shipfire", StringComparison.OrdinalIgnoreCase); }
+
+        public static void TrackEffect(GameObject go)
+        {
+            if (go == null) return;
+            // A ship's fire (shipfire_*, spawned by the same spawnEffect) is a smoke COLUMN of the ordering (FireSmoke.Sort), not an effect: the explosions must be above it.
+            // The dump of 2026-12-04 05:54: the fires were ranked together with the hits by distance, so a turn of the view put a fire's dark smoke over a fireball.
+            if (IsFireName(go.name)) return;
+            bool on = (Custom() || FunnelOn()) && (SortFix() || AfterClouds());
+            Track(go, on, () =>
+            {
+                var rs = new List<Renderer>();
+                foreach (var r in go.GetComponentsInChildren<ParticleSystemRenderer>(true)) if (!IsFireName(r.name) && IsFireball(r)) rs.Add(r);
+                return rs;
+            }, true);
         }
 
         static readonly List<List<SortSys>> Active = new List<List<SortSys>>();
@@ -331,7 +402,7 @@ namespace AlternativeSpecialEffects
             {
                 if (s.R == null) continue;
                 int ord = on ? s.BaseOrd + 1000 * side - rank : s.BaseOrd;
-                if (ord != s.NowOrd) { s.NowOrd = ord; s.R.sortingOrder = ord; }
+                if (ord != s.R.sortingOrder) { s.NowOrd = ord; s.R.sortingOrder = ord; }
                 if (s.Now != s.Base && _sFudge != null) { s.Now = s.Base; _sFudge.SetValue(s.R, s.Base, null); }
             }
         }
@@ -339,7 +410,7 @@ namespace AlternativeSpecialEffects
         // Seen from the side, two columns stand at almost the same distance. The order is made of the fire points only (never the particle bounds, which are noisy):
         // sorted by the exact distance (game units, no rounding), exactly equal ones keep their creation order; the rank goes into the sortingOrder, which Unity compares before any distance.
         static readonly Dictionary<List<SortSys>, int> Seq = new Dictionary<List<SortSys>, int>();
-        static readonly List<KeyValuePair<float, List<SortSys>>> Ordered = new List<KeyValuePair<float, List<SortSys>>>();
+        static readonly List<KeyValuePair<float, List<SortSys>>> Ordered = new List<KeyValuePair<float, List<SortSys>>>(), EffOrdered = new List<KeyValuePair<float, List<SortSys>>>();
         static int _seq;
 
         static void HookSort()
@@ -407,6 +478,12 @@ namespace AlternativeSpecialEffects
 
         static void PreCull(Camera cam)
         {
+            try { PreCull2(cam); }
+            catch (Exception e) { if (!_preErr) { _preErr = true; Trace("PreCull: " + e); } }
+        }
+
+        static void PreCull2(Camera cam)
+        {
             if (!_skyDumped && Verbose() && cam != null && cam == Camera.main && Time.timeSinceLevelLoad > 5f) DumpSky(cam);
             if (cam != null && cam == Camera.main) CamEffects(cam);
             bool sort = SortFix(), clouds = AfterClouds();
@@ -419,22 +496,38 @@ namespace AlternativeSpecialEffects
             float h0 = 0f, h1 = 0f;
             bool layer = clouds && CloudLayer(out h0, out h1);
             Vector3 cp = cam.transform.position;
-            Ordered.Clear();
+            Ordered.Clear(); EffOrdered.Clear();
             for (int i = Active.Count - 1; i >= 0; i--)
             {
                 var l = Active[i]; Transform t = null;
                 foreach (var s in l) if (s.R != null) { t = s.R.transform; break; }
-                if (t == null) { Active.RemoveAt(i); Seq.Remove(l); continue; }
-                Ordered.Add(new KeyValuePair<float, List<SortSys>>((t.position - cp).magnitude, l));
+                if (t == null) { Active.RemoveAt(i); Seq.Remove(l); EffLists.Remove(l); continue; }
+                if (!t.gameObject.activeInHierarchy) continue;   // a pooled effect that is not playing: no rank (its order is set when it is used again)
+                (IsEff(l) ? EffOrdered : Ordered).Add(new KeyValuePair<float, List<SortSys>>((t.position - cp).magnitude, l));
             }
             if (sort) Ordered.Sort((x, y) => { int c = x.Key.CompareTo(y.Key); return c != 0 ? c : Seq[x.Value].CompareTo(Seq[y.Value]); });   // exact distance; only equal ones go by creation order
             int mid = Ordered.Count / 2;   // the middle column keeps the game's order, the nearer ones get more, the farther ones less
+            int top = 0;
             for (int i = 0; i < Ordered.Count; i++)
             {
                 var l = Ordered[i].Value;
                 int side = 0;
                 if (layer) foreach (var s in l) if (s.R != null) { side = CloudSide(cp, s.R.bounds.center, h0, h1); break; }
                 Apply(l, true, sort ? i - mid : 0, side);
+                foreach (var s in l) if (s.R != null && s.NowOrd > top) top = s.NowOrd;
+            }
+            // The effects of spawnEffect (the hit explosions, splashes, flashes) lie above EVERY smoke column, whatever its side: a fireball is additive and the smoke that is
+            // drawn after it shows dark through the fire (the trace of 2026-12-04: columns at 2002+, the explosion at 1010). Among themselves by the exact distance.
+            EffOrdered.Sort((x, y) => x.Key.CompareTo(y.Key)); _top = top; _effN = EffOrdered.Count;
+            for (int i = 0; i < EffOrdered.Count; i++)
+            {
+                int ord = top + 10 + (EffOrdered.Count - i);   // the nearest is drawn last
+                foreach (var s in EffOrdered[i].Value)
+                {
+                    if (s.R == null) continue;
+                    int want = s.BaseOrd + ord;
+                    if (want != s.R.sortingOrder) { s.NowOrd = want; s.R.sortingOrder = want; }
+                }
             }
         }
 
@@ -780,7 +873,7 @@ namespace AlternativeSpecialEffects
                     Trace(sb.ToString());
                 }
             }
-            catch (Exception e) { Trace("smoke probe: " + e.Message); }
+            catch (Exception e) { if (SmokeDebugLog) Trace("smoke probe: " + e.Message); }
         }
 
         static bool _dimmed;
@@ -955,6 +1048,9 @@ namespace AlternativeSpecialEffects
             catch (Exception e) { sb.Append(" (material: ").Append(e.Message).Append(')'); }
         }
 
+        /// <summary>Temporarily off: the "funnel smoke ..." (prefab dump, colours, textures) and "smoke probe" trace lines are not needed now. true = back.</summary>
+        const bool SmokeDebugLog = false;
+
         // ------------------------------------------------------------ funnel smoke by the engine type and load
 
         public static Func<float> FunnelGlobal = () => 1f;                  // [FunnelSmoke] GlobalDensity
@@ -1033,7 +1129,7 @@ namespace AlternativeSpecialEffects
                     o = Mathf.Clamp(o * tm, 0f, 100f); om = Mathf.Clamp(om * tm, 1e-4f, 100f);
                 }
             }
-            Track(st, SortFix() || AfterClouds(), () => { var rs = new List<Renderer>(); foreach (var s in st.S) if (s.Rend != null) rs.Add(s.Rend); return rs; });
+            Track(st, FunnelOn() && (SortFix() || AfterClouds()), () => { var rs = new List<Renderer>(); foreach (var s in st.S) if (s.Rend != null) rs.Add(s.Rend); return rs; });
             float z = FunnelOn() ? Ratio(vp, FunnelSizeExp()) : 1f;
             if (Math.Abs(d - st.D) < 0.02f && Math.Abs(b - st.B) < 0.02f && Math.Abs(o - st.O) < 0.005f && Math.Abs(om - st.Om) < 0.005f && Math.Abs(k - st.K) < 0.005f && Math.Abs(z - st.Z) < 0.01f) return;
             st.D = d; st.B = b; st.O = o; st.Om = om; st.K = k; st.Z = z;
@@ -1046,7 +1142,7 @@ namespace AlternativeSpecialEffects
                 if (_mLifeMul != null) _mLifeMul.SetValue(main, s.Life * k, null);
                 ApplySize(s, z, k);
             }
-            if (Verbose()) Trace("funnel smoke: '" + root.gameObject.name + "' group " + group + " density x" + d.ToString("0.00", CultureInfo.InvariantCulture) + " lightness " + (b < 0f ? "game" : (b * 100f).ToString("0") + "%") + " opacity " + (o * 100f).ToString("0") + "% duration x" + k.ToString("0.00", CultureInfo.InvariantCulture));
+            if (SmokeDebugLog && Verbose()) Trace("funnel smoke: '" + root.gameObject.name + "' group " + group + " density x" + d.ToString("0.00", CultureInfo.InvariantCulture) + " lightness " + (b < 0f ? "game" : (b * 100f).ToString("0") + "%") + " opacity " + (o * 100f).ToString("0") + "% duration x" + k.ToString("0.00", CultureInfo.InvariantCulture));
         }
 
         static FieldInfo _vpNation;
@@ -1216,10 +1312,10 @@ namespace AlternativeSpecialEffects
                     foreach (var px in rd.GetPixels()) { r += px.r * px.a; g += px.g * px.a; b += px.b * px.a; a += px.a; }
                     if (a > 1e-3f) tex = new Color(r / a, g / a, b / a, 1f);
                 }
-                catch (Exception e) { Trace("funnel smoke: texture colour not read: " + e.Message); }
+                catch (Exception e) { if (SmokeDebugLog) Trace("funnel smoke: texture colour not read: " + e.Message); }
                 finally { RenderTexture.active = prev; if (rt != null) RenderTexture.ReleaseTemporary(rt); if (rd != null) UnityEngine.Object.Destroy(rd); }
                 TexAvg[t.GetInstanceID()] = tex;
-                Trace("funnel smoke: texture '" + t.name + "' average colour " + tex);
+                if (SmokeDebugLog) Trace("funnel smoke: texture '" + t.name + "' average colour " + tex);
             }
             Color v = Color.white;
             try
@@ -1239,7 +1335,7 @@ namespace AlternativeSpecialEffects
             catch { }
             var res = new Color(v.r * tex.r, v.g * tex.g, v.b * tex.b, 1f);
             var game = new Color(2f * w(s.Tint).r * res.r, 2f * w(s.Tint).g * res.g, 2f * w(s.Tint).b * res.b);
-            Trace("funnel smoke: '" + s.Rend.name + "' smoke colour " + res + ", the game's result " + (lin ? game.gamma : game));
+            if (SmokeDebugLog) Trace("funnel smoke: '" + s.Rend.name + "' smoke colour " + res + ", the game's result " + (lin ? game.gamma : game));
             return res;
         }
 

@@ -131,7 +131,7 @@ namespace AlternativeSpecialEffects
             _reshaped.Remove(proj);                     // pooled shells are reused
             _warps.Remove(proj);
             if (!_ready) return;
-            var a = AsePlugin.Active; if (a == null || a._shellPath == null || !a._shellPath.Value) return;
+            var a = AsePlugin.Active; if (a == null || !AsePlugin.FixOn(a._shellPath)) return;
             if ((bool)_fAir.GetValue(proj) || !(bool)_fCan.GetValue(proj) || (bool)_fMaxReached.GetValue(proj)) return;     // surface fire that climbs to an apex
             object ap = _fPp.GetValue(proj); if (ap == null) return;
             object table = _getTable.Invoke(null, new[] { ap }); if (table == null) return;
@@ -207,7 +207,7 @@ namespace AlternativeSpecialEffects
 
             // the speed profile: the table's way fraction at equal fractions of the time of flight (the game's T stands for the table's time)
             string speed = "";
-            if (_warpReady && a._shellSpeed != null && a._shellSpeed.Value && tof > 0.1f)
+            if (_warpReady && AsePlugin.FixOn(a._shellSpeed) && tof > 0.1f)
             {
                 Warp w; if (!_warps.TryGetValue(proj, out w)) { w = new Warp(); }
                 w.RealFire = realFire; w.T = T; w.Apex = false; w.NumA = 0; w.Used = realFire;
