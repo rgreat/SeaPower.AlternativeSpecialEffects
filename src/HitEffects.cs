@@ -239,15 +239,16 @@ namespace AlternativeSpecialEffects
             var rows = new System.Collections.Generic.List<KeyValuePair<float[], string>>();
             foreach (var r in UnityEngine.Object.FindObjectsByType<ParticleSystemRenderer>(FindObjectsSortMode.None))
             {
-                if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
-                var bb = r.bounds;
+                if (r == null || (!r.enabled && !ParticleMerge.IsOurs(r)) || !r.gameObject.activeInHierarchy) continue;
+                var bb = r.bounds; int spr = 0;
+                if (ParticleMerge.IsOurs(r)) { Bounds mb; if (ParticleMerge.Box(r, out mb, out spr)) bb = mb; else continue; }   // a merged renderer is switched off: its own bounds are not valid
                 if ((bb.center - c).magnitude - bb.extents.magnitude > 20f) continue;   // within about 1.3 km of the hit
                 var m = r.sharedMaterial; int q = m == null ? 0 : m.renderQueue;
                 float d = (bb.center - cp).magnitude;
                 bool mine = hit && r.transform.IsChildOf(_snapGo.transform);
                 string line = (mine ? "MINE " : "     ") + (FireSmoke.Kind(r) + " ") + "'" + r.name + "' " + (m == null ? "?" : m.name + "/" + (m.shader == null ? "?" : m.shader.name))
                     + " order " + r.sortingOrder + " queue " + q + " fudge " + r.sortingFudge.ToString("0.#", CultureInfo.InvariantCulture) + " " + r.sortMode
-                    + " dist " + (d * 67f).ToString("0", CultureInfo.InvariantCulture) + " m size " + (bb.extents.magnitude * 67f).ToString("0", CultureInfo.InvariantCulture) + " m";
+                    + " " + ParticleMerge.State(r) + (spr > 0 ? " " + spr + " sprites" : "") + " dist " + (d * 67f).ToString("0", CultureInfo.InvariantCulture) + " m size " + (bb.extents.magnitude * 67f).ToString("0", CultureInfo.InvariantCulture) + " m";
                 rows.Add(new KeyValuePair<float[], string>(new[] { (float)r.sortingOrder, q, -d }, line));
             }
             rows.Sort((x, y) => { for (int i = 0; i < 3; i++) { int k = x.Key[i].CompareTo(y.Key[i]); if (k != 0) return k; } return 0; });
@@ -255,7 +256,7 @@ namespace AlternativeSpecialEffects
                 + (hit ? " around the last ship hit '" + _snapGo.name + "' (" + (_snapGo.activeInHierarchy ? "active" : "NOT active") + ")" : " around the point 10 units in front of the camera (no ship hit yet)")
                 + ", camera " + ((c - cp).magnitude * 67f).ToString("0", CultureInfo.InvariantCulture) + " m from it, angles " + ea.x.ToString("0.0", CultureInfo.InvariantCulture) + " / " + ea.y.ToString("0.0", CultureInfo.InvariantCulture)
                 + ", time scale " + Time.timeScale.ToString("0.##", CultureInfo.InvariantCulture)
-                + "\n  build " + AsePlugin.BuildId + ", " + FireSmoke.Stats() + "\n  options: Custom Fire and smoke " + FireSmoke.Custom() + ", columns overlap " + FireSmoke.SortFix() + ", smoke and clouds " + FireSmoke.AfterClouds() + ", Custom Funnel smoke " + FireSmoke.FunnelOn()
+                + "\n  build " + AsePlugin.BuildId + ", " + FireSmoke.Stats() + ", " + ParticleMerge.Stats() + "\n  options: Custom Fire and smoke " + FireSmoke.Custom() + ", columns overlap " + FireSmoke.SortFix() + ", smoke and clouds " + FireSmoke.AfterClouds() + ", Custom Funnel smoke " + FireSmoke.FunnelOn()
                 + "\n  (first = drawn first; MINE = the hit effect itself, T = smoke column, E = spawned effect, drawn above all columns) renderers " + rows.Count);
             int n = 0;
             foreach (var kv in rows) { if (++n > 60) { sb.Append("\n  ..."); break; } sb.Append("\n  ").Append(kv.Value); }

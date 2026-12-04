@@ -55,7 +55,7 @@ namespace AlternativeSpecialEffects
             D("tabs.debug", "Debug"); D("tabs.language", "Language");
             D("grp.flashes", "Flashes"); D("grp.hits", "Hit effects"); D("grp.rafts", "Life rafts"); D("grp.fireLight", "Fire light"); D("grp.smoke", "Fire and smoke"); D("grp.sinking", "Sinking");
             D("grp.view", "3D view"); D("tabs.fixes", "Fixes"); D("grp.fixesAll", "General"); D("grp.mg", "Machine Guns"); D("grp.traj", "Gun Trajectory"); D("lbl.Guns/ModFixes", "Custom Fixes");
-            D("grp.diagnostics", "Diagnostics"); D("grp.language", "Language");
+            D("grp.diagnostics", "Diagnostics"); D("grp.experimental", "Experimental"); D("grp.language", "Language");
             D("grp.smokeAll", "Fire and smoke"); D("lbl.Effects/ModSmoke", "Custom Fire and smoke");
             D("grp.lightsAll", "Lights"); D("lbl.Effects/ModLights", "Custom Lights and flashes");
             D("lbl.Effects/MuzzleFlashLight", "Light flash when guns fire");
@@ -75,6 +75,8 @@ namespace AlternativeSpecialEffects
             D("lbl.General/Debug", "Debug trace");
             D("lbl.Debug/ScreenshotTabs", "Screenshot all tabs now"); D("lbl.Debug/DumpOrder", "Dump draw order now"); D("btn.run", "Run");
             D("lbl.Effects/ColourGradingNoDepthMask", "Colour grading without the depth mask");
+            D("lbl.Experimental/HighQualityParticlesOrdering", "High Quality Particles Ordering (SLOW!)");
+            D("lbl.Experimental/FewerParticleDrawCalls", "Fewer draw calls (regroup by material)");
             D("lbl.Debug/CamOffColor", "Off: Amplify Color (colour grading)");
             D("lbl.Debug/CamOffUnderwater", "Off: Ceto water post effect");
             D("lbl.Debug/CamOffOcclusion", "Off: Amplify Occlusion (shading)");

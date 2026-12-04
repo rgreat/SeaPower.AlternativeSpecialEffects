@@ -116,6 +116,8 @@ namespace AlternativeSpecialEffects
             Add(T3, "grp.magazine", "Effects/MagazineEffectSize", "Magazine effect size", "x size of the 3D explosion", Kind.Number, 0.1f, 0.1f, 10f);
             Add(T3, "grp.view", "UI/HideUnobservedTargets3D", "Hide targets that are not seen in 3D", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T3, "grp.view", "UI/HideUnobservedSubmarines3D", "Hide submarines too", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T3, "grp.experimental", "Experimental/HighQualityParticlesOrdering", "High Quality Particles Ordering (SLOW!)", "", Kind.Bool, 0, 0, 0);
+            Add(T3, "grp.experimental", "Experimental/FewerParticleDrawCalls", "Fewer draw calls (regroup by material)", "", Kind.Bool, 0, 0, 0);
             Add(T4, "grp.hits", "Effects/GunHitEffects", "Custom gun hit effects", "", Kind.Bool, 0, 0, 0, "game: off");
             for (int c = 1; c <= HitEffects.Tiers; c++)
             {

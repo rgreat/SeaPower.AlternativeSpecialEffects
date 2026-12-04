@@ -329,6 +329,7 @@ namespace AlternativeSpecialEffects
                     int go = GameOrder(r);
                     l.Add(new SortSys { R = r, Base = b, Now = b, BaseOrd = go, NowOrd = r.sortingOrder, Eff = effect });
                 }
+                if (!effect) foreach (var s0 in l) ParticleMerge.Add(s0.R);
                 if (l.Count == 0) { Active.Remove(l); Seq.Remove(l); EffLists.Remove(l); Sorts.Remove(key); return; }   // nothing of the effect takes part (a splash, a smoke puff)
             }
             else if (on && !Seq.ContainsKey(l)) { Active.Add(l); Seq[l] = _seq++; }   // dropped when sorting was switched off
@@ -353,7 +354,7 @@ namespace AlternativeSpecialEffects
         internal static string Stats() { return "tracked lists " + Active.Count + ", effect lists " + EffLists.Count + ", last top order " + _top + ", effects ranked " + _effN; }
         static int _top, _effN;
         static bool IsEff(List<SortSys> l) { return l.Count > 0 && l[0].Eff; }
-        static bool _preErr;
+        static bool _preErr, _mergeErr;
 
         internal static bool IsTracked(Renderer r)
         {
@@ -379,6 +380,7 @@ namespace AlternativeSpecialEffects
         public static void TrackEffect(GameObject go)
         {
             if (go == null) return;
+            ParticleMerge.AddAll(go);   // every effect the game spawns (explosions, splashes, fires) is known to the experimental merged render
             // A ship's fire (shipfire_*, spawned by the same spawnEffect) is a smoke COLUMN of the ordering (FireSmoke.Sort), not an effect: the explosions must be above it.
             // The dump of 2026-12-04 05:54: the fires were ranked together with the hits by distance, so a turn of the view put a fire's dark smoke over a fireball.
             if (IsFireName(go.name)) return;
@@ -478,6 +480,7 @@ namespace AlternativeSpecialEffects
 
         static void PreCull(Camera cam)
         {
+            if (cam != null) { try { if (cam == Camera.main) ParticleMerge.Frame(cam); else ParticleMerge.OtherCamera(cam); } catch (Exception e) { if (!_mergeErr) { _mergeErr = true; Trace("ParticleMerge: " + e); } } }
             try { PreCull2(cam); }
             catch (Exception e) { if (!_preErr) { _preErr = true; Trace("PreCull: " + e); } }
         }
