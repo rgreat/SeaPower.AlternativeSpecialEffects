@@ -40,7 +40,7 @@ namespace AlternativeSpecialEffects
         // ------------------------------------------------------------ settings
         public ConfigFile Cfg;
         internal ConfigEntry<string> _language;
-        internal ConfigEntry<bool> _gradeNoMask;
+        internal ConfigEntry<bool> _gradeNoMask, _magFx;
         internal ConfigEntry<bool> _camOffColor, _camOffUnderwater, _camOffOcclusion, _camOffBloom;
         internal ConfigEntry<bool> _debugEntry, _flashLimit, _flashMissile, _fireFlicker, _flashMuzzle, _flashHit,
                                    _mgBurstFix, _mgSoundLoop, _hitSoundFix, _smoke, _density, _smokeSort, _smokeCloud, _smokeKeep, _hide3d, _hideSubs, _gunHits, _raftLights;
@@ -51,7 +51,8 @@ namespace AlternativeSpecialEffects
         readonly ConfigEntry<string>[] _hitModel = new ConfigEntry<string>[HitEffects.Tiers], _hitColor = new ConfigEntry<string>[HitEffects.Tiers];
         readonly ConfigEntry<float>[,] _hitScale = new ConfigEntry<float>[HitEffects.Tiers, HitEffects.Slots.Length];
         internal readonly Dictionary<string, ConfigEntry<float>[]> _funnel = new Dictionary<string, ConfigEntry<float>[]>();
-        internal ConfigEntry<float> _flashPower, _firePower, _dayBright, _dayCeiling, _densityMin, _densityEnd, _smokeMod, _smokeSev, _smokeLife, _smokeShare, _smokeGrow, _smokeFade, _smokeDens, _bubbles;
+        internal ConfigEntry<float> _flashPower, _firePower, _dayBright, _dayCeiling, _densityMin, _densityEnd, _smokeMod, _smokeSev, _smokeLife, _smokeShare, _smokeGrow, _smokeFade, _smokeDens, _bubbles, _magSize, _testSize;
+        internal ConfigEntry<string> _testEffect;
         public static string UserDir { get; private set; }
         internal bool CfgIsNew;                         // the settings file did not exist: the old mods' values are taken over
 
@@ -184,6 +185,12 @@ namespace AlternativeSpecialEffects
             _bubbles = Cfg.Bind("Effects", "BubblesStopMinutes", 10f,
                 "Minutes (game time, so time compression counts) after a ship starts to sink, when its sinking-bubbles effect stops emitting " +
                 "(the game never stops it while the wreck exists). Saves resources in long missions. 0 = never, as in the game.");
+            _magFx = Cfg.Bind("Effects", "MagazineEffects", true,
+                "Our 3D effects of exploding magazines (with Magazine blast by ammunition on): the effect is chosen by the blast power, a large ship explosion or the ammunition ship's explosion with its sound, instead of the game's single one. Off = the game's own effect and sound. Takes effect at once.");
+            _magSize = Cfg.Bind("Effects", "MagazineEffectSize", 1f,
+                "The size of the 3D explosion effect of an exploding magazine (with Magazine blast by ammunition on), as a multiple of the effect's own size: 1 = as it is, 0.5 = half, 2 = twice. The Debug tab can play any effect at the selected ship to choose the size by eye.");
+            _testEffect = Cfg.Bind("Debug", "TestEffect", "Ammo_ship_explosion_1", "Debug: the 3D effect that the button in the Debug tab plays at the centre of the selected ship (an effect class of the game or a single emitter), at the size of TestEffectSize.");
+            _testSize = Cfg.Bind("Debug", "TestEffectSize", 1f, "Debug: the size of the effect that the button in the Debug tab plays, as a multiple of the effect's own size (1 = as it is). Its own setting; Magazine effect size is for the explosions of magazines.");
             _gradeNoMask = Cfg.Bind("Effects", "ColourGradingNoDepthMask", true, "The game's colour grading depends on the depth behind a pixel; smoke has no depth of its own, so it changed its colour sharply at the horizon (brown over the sea, grey over the sky). On: the same grading everywhere. Off = as in the game.");
             _hide3d = Cfg.Bind("UI", "HideUnobservedTargets3D", false,
                 "Do not draw in the 3D view the targets of other sides that are not observed visually (known by radar, sonar or data only). Your own units are always drawn.");
@@ -202,7 +209,7 @@ namespace AlternativeSpecialEffects
 
             // the order of the window's fields is the table in SettingsWindow; this list is what it loads and saves
             foreach (var en in new ConfigEntryBase[] { _flashMuzzle, _flashHit, _flashMissile, _flashPower, _flashLimit, _dayBright, _fireFlicker, _firePower,
-                                                        _gunHits, _raftLights, _smoke, _density, _smokeSort, _smokeCloud, _smokeKeep, _smokeDens, _densityMin, _densityEnd, _smokeMod, _smokeSev, _smokeLife, _smokeShare, _smokeGrow, _smokeFade, _bubbles, _hide3d, _hideSubs,
+                                                        _gunHits, _raftLights, _magFx, _magSize, _testEffect, _testSize, _smoke, _density, _smokeSort, _smokeCloud, _smokeKeep, _smokeDens, _densityMin, _densityEnd, _smokeMod, _smokeSev, _smokeLife, _smokeShare, _smokeGrow, _smokeFade, _bubbles, _hide3d, _hideSubs,
                                                         _mgBurstFix, _mgSoundLoop, _hitSoundFix, _gradeNoMask, _debugEntry, _camOffColor, _camOffUnderwater, _camOffOcclusion, _camOffBloom, _language })
                 Entries.Add(en);
 
@@ -286,6 +293,7 @@ namespace AlternativeSpecialEffects
             FireSmoke.LifeFactor = () => Enabled ? Math.Max(1f, Math.Min(100f, _smokeLife.Value)) : 1f;
             FireSmoke.DensityOn = () => Enabled && _density.Value;
             HideUnseen.Trace = Trace; HideUnseen.IsEnabled = () => Enabled && _hide3d.Value; HideUnseen.HideSubs = () => _hideSubs.Value;
+            MagazineFx.Trace = Trace; MagazineFx.Log = m => { Say(m); Trace(m); }; MagazineFx.IsEnabled = () => Enabled && _magFx.Value; MagazineFx.Scale = () => Math.Max(0.01f, _magSize.Value);
             BubblesOff.Trace = Trace; BubblesOff.IsEnabled = () => Enabled && _bubbles.Value > 0f;
             BubblesOff.Minutes = () => Math.Max(0f, _bubbles.Value);
         }
@@ -369,6 +377,7 @@ namespace AlternativeSpecialEffects
             try { if (!RaftLights.Init(harmony, asm)) Warn("Life raft lights: game members not found; the lights cannot be switched."); } catch (Exception e) { Warn("Life raft lights failed: " + e.Message); }
             try { HookEffectsGuns(harmony, asm); } catch (Exception e) { Warn("Gun effects failed: " + e.Message); }
             try { if (!BubblesOff.Init(harmony, asm)) Warn("Sinking bubbles: game members not found; they are not stopped."); } catch (Exception e) { Warn("Sinking bubbles failed: " + e.Message); }
+            try { if (!MagazineFx.Init(harmony, asm)) Warn("Magazine explosion effect: game members not found; the game's own effect stays."); } catch (Exception e) { Warn("Magazine explosion effect failed: " + e.Message); }
             try { if (!ColourGrading.Init(harmony, asm)) Warn("Colour grading: game members not found."); } catch (Exception e) { Warn("Colour grading failed: " + e.Message); }
             try { if (!HideUnseen.Init(harmony, asm)) Warn("Hide unobserved targets: game members not found."); } catch (Exception e) { Warn("Hide unobserved targets failed: " + e.Message); }
             try

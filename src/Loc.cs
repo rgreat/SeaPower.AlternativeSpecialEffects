@@ -51,7 +51,7 @@ namespace AlternativeSpecialEffects
             D("lang.default", "Default"); D("lang.caption", "Language");
             D("set.resetTip", "Back to the default");
             D("set.resizeTip", "Drag to resize");
-            D("tabs.lights", "Lights"); D("tabs.fires", "Fires and Smoke"); D("tabs.world", "Sinking and view"); D("tabs.guns", "Guns");
+            D("tabs.lights", "Lights"); D("tabs.fires", "Fires and Smoke"); D("tabs.world", "Other"); D("tabs.guns", "Guns");
             D("tabs.debug", "Debug"); D("tabs.language", "Language");
             D("grp.flashes", "Flashes"); D("grp.hits", "Hit effects"); D("grp.rafts", "Life rafts"); D("grp.fireLight", "Fire light"); D("grp.smoke", "Fire and smoke"); D("grp.sinking", "Sinking");
             D("grp.view", "3D view"); D("grp.tracers", "Tracers and sound");
@@ -89,7 +89,7 @@ namespace AlternativeSpecialEffects
             D("lbl.Effects/SmokeDensityFactor", "Fire and smoke density"); D("unit.Effects/SmokeDensityFactor", "times");
             D("grp.ships", "Single ships - multipliers of the group's funnel smoke"); D("lbl.FunnelSmoke/Ships", "Ships"); D("ships.particles", "Particles"); D("ships.duration", "Duration"); D("ships.lightness", "Lightness"); D("ships.add", "+ Add ship"); D("ships.pick", "a ship from the list, or its ini file name"); D("ships.remove", "Remove: the ship takes the group's values again");
             D("grp.nations", "Countries - multipliers of the group's funnel smoke"); D("lbl.FunnelSmoke/Nations", "Countries"); D("ships.addNation", "+ Add country"); D("ships.pickNation", "a country from the list"); D("ships.removeNation", "Remove: the country takes the group's values again");
-            D("ships.thickness", "Thickness"); D("page.general", "General"); D("page.engines", "Engine types"); D("page.ships", "Ships"); D("page.nations", "Countries");
+            D("ships.thickness", "Thickness"); D("page.general", "General"); D("page.engines", "Engine types"); D("page.ships", "Ships"); D("page.nations", "Countries"); D("page.hitfx", "Hit effects");
             D("tabs.funnel", "Funnel Smoke"); D("grp.funnel", "Funnel smoke"); D("lbl.FunnelSmoke/Enabled", "Funnel smoke by engine type");
             D("lbl.Effects/SmokeAfterClouds", "Smoke and clouds in the right order");
             D("lbl.Effects/SmokeKeepOnStop", "Keep live smoke when the fire stage changes");
@@ -159,6 +159,12 @@ namespace AlternativeSpecialEffects
                 D("lbl.GunHits/Class" + c + "Ground", "Hit on the ground: size");
             }
             D("opt.game", "As in the game"); D("opt.tiny", "Tiny"); D("opt.small", "Small"); D("opt.medium", "Medium"); D("opt.large", "Large");
+            foreach (var fx in MagazineFx.TestEffects) D("opt." + fx, fx);
+            D("grp.magazine", "Magazine explosion"); D("grp.testfx", "Test of a 3D effect");
+            D("lbl.Effects/MagazineEffects", "Magazine explosion effects");
+            D("lbl.Effects/MagazineEffectSize", "Magazine effect size"); D("unit.Effects/MagazineEffectSize", "x size of the 3D explosion");
+            D("lbl.Debug/TestEffect", "Effect"); D("lbl.Debug/TestEffectSize", "Size"); D("unit.Debug/TestEffectSize", "x size of the effect");
+            D("lbl.Debug/PlayEffect", "Play the effect at the centre of the selected ship");
             D("opt.red", "Red"); D("opt.darkred", "Dark red"); D("opt.yellow", "Yellow"); D("opt.green", "Green"); D("opt.white", "White");
             D("hdr.hitClasses", "Hit effect classes (by shell mass)");
             D("desc.hitCalUp", "Class {0} - the calibre of its guns (estimated from the mass): up to about {1} mm");

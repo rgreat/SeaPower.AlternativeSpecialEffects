@@ -43,13 +43,29 @@ namespace AlternativeSpecialEffects
         // the pages of the Funnel Smoke tab (a strip above its groups): group -> page
         static readonly List<string> Pages = new List<string> { "page.general", "page.engines", "page.ships", "page.nations" };
         static string _curPage = "page.general";
-        const string FunnelTab = "tabs.funnel";
+        const string FunnelTab = "tabs.funnel", GunsTab = "tabs.guns";
+        static readonly List<string> GunPages = new List<string> { "page.general", "page.hitfx" };
+
+        /// <summary>The pages (strip above the groups) of a tab; null = the tab has none.</summary>
+        static List<string> PagesOf(string tab)
+        {
+            if (tab == FunnelTab) return Pages;
+            if (tab != GunsTab) return null;
+            string v; bool on = !_work.TryGetValue(HitKey, out v) || !v.Trim().Equals("false", StringComparison.OrdinalIgnoreCase);
+            return on ? GunPages : GunPagesOff;   // the Hit effects page is there only while "Spectacular gun hit effects" is on
+        }
+        const string HitKey = "Effects/GunHitEffects";
+        static readonly List<string> GunPagesOff = new List<string> { "page.general" };
+        static void Toggled(Field f) { if (f.Key == HitKey) Show(); }
 
         static string PageOf(string group)
         {
             if (group == "grp.funnel") return "page.general";
             if (group == "grp.ships") return "page.ships";
             if (group == "grp.nations") return "page.nations";
+            if (group == "grp.tracers") return "page.general";
+            if (group == "grp.hits") return "page.general";
+            if (group.StartsWith("grp.hitC")) return "page.hitfx";
             return SubGroups.Contains(group) ? "page.engines" : null;
         }
 
@@ -77,7 +93,7 @@ namespace AlternativeSpecialEffects
             Add(T1, "grp.flashes", "Effects/DayBrightness", "Flash and fire brightness by day", "x", Kind.Number, 0.05f, 0.1f, 1f);
             Add(T1, "grp.fireLight", "Effects/FireFlicker", "Fire light flicker", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T1, "grp.fireLight", "Effects/FireLightPower", "Fire light brightness", "x", Kind.Number, 0.1f, 0.1f, 10f);
-            Add(T1, "grp.rafts", "Effects/LifeRaftLights", "Life raft lights", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T3, "grp.rafts", "Effects/LifeRaftLights", "Life raft lights", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T2, "grp.smoke", "Effects/ExtraSmokeEmitters", "Fire and smoke points by ship length", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T2, "grp.smoke", "Effects/SmokeBySeverity", "Fire look by its strength", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T2, "grp.smoke", "Effects/SmokeStartOpacity", "Small fire smoke at the start", "% of the game's", Kind.Number, 5f, 0f, 100f);
@@ -93,6 +109,8 @@ namespace AlternativeSpecialEffects
             Add(T2, "grp.smoke", "Effects/SmokeSpreadGrowth", "Late smoke sprites grow", "% · 0 = game", Kind.Number, 10f, 0f, 200f);
             Add(T2, "grp.smoke", "Effects/SmokeSpreadFade", "Growing sprites fade", "% · 0 = game", Kind.Number, 10f, 0f, 300f);
             Add(T3, "grp.sinking", "Effects/BubblesStopMinutes", "Sinking bubbles stop after", "min · 0 = never", Kind.Number, 1f, 0f, 600f);
+            Add(T3, "grp.magazine", "Effects/MagazineEffects", "Magazine explosion effects", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T3, "grp.magazine", "Effects/MagazineEffectSize", "Magazine effect size", "x size of the 3D explosion", Kind.Number, 0.1f, 0.1f, 10f);
             Add(T3, "grp.view", "UI/HideUnobservedTargets3D", "Hide targets that are not seen in 3D", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T3, "grp.view", "UI/HideUnobservedSubmarines3D", "Hide submarines too", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T3, "grp.view", "Effects/ColourGradingNoDepthMask", "Colour grading without the depth mask", "", Kind.Bool, 0, 0, 0, "game: off");
@@ -161,10 +179,14 @@ namespace AlternativeSpecialEffects
             Add(T6, "grp.nations", "FunnelSmoke/Nations", "Nations", "", Kind.Ships, 0, 0, 0);
             Add(T5, "grp.diagnostics", "General/Debug", "Debug trace", "", Kind.Bool, 0, 0, 0);
             AddAction(T5, "grp.diagnostics", "Debug/ScreenshotTabs", "Screenshot all tabs now", StartShots);
+            Add(T5, "grp.testfx", "Debug/TestEffect", "Effect", string.Join(",", MagazineFx.TestEffects), Kind.Choice, 0, 0, 0);
+            Add(T5, "grp.testfx", "Debug/TestEffectSize", "Size", "x size of the effect", Kind.Number, 0.1f, 0.001f, 10f);
+            AddAction(T5, "grp.testfx", "Debug/PlayEffect", "Play the effect at the centre of the selected ship", PlayTestEffect);
             Add(T5, "grp.diagnostics", "Debug/CamOffColor", "Off: Amplify Color (colour grading)", "", Kind.Bool, 0, 0, 0);
             Add(T5, "grp.diagnostics", "Debug/CamOffUnderwater", "Off: Ceto water post effect", "", Kind.Bool, 0, 0, 0);
             Add(T5, "grp.diagnostics", "Debug/CamOffOcclusion", "Off: Amplify Occlusion (shading)", "", Kind.Bool, 0, 0, 0);
             Add(T5, "grp.diagnostics", "Debug/CamOffBloom", "Off: Amplify Bloom (glow)", "", Kind.Bool, 0, 0, 0);
+            Tabs.Remove(T3); Tabs.Insert(Tabs.IndexOf(T5), T3);   // "Other" goes just before Debug
         }
 
         // ------------------------------------------------------------ colours (the game's dark panels)
@@ -253,6 +275,15 @@ namespace AlternativeSpecialEffects
             foreach (var e in P.Entries) _work[e.Definition.Section + "/" + e.Definition.Key] = e.GetSerializedValue();
         }
 
+        /// <summary>The Debug tab's button: plays the effect with the values in the editors (not yet applied ones too).</summary>
+        static void PlayTestEffect()
+        {
+            string name; float size;
+            if (!_work.TryGetValue("Debug/TestEffect", out name)) name = "";
+            string sz; if (!_work.TryGetValue("Debug/TestEffectSize", out sz) || !float.TryParse(sz, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out size)) size = 1f;
+            MagazineFx.TestEffect(name, Math.Max(0.001f, size));
+        }
+
         static string Saved(Field f) { var e = Entry(f.Key); return e == null ? "" : e.GetSerializedValue(); }
         static string Default(Field f) { var e = Entry(f.Key); return e == null ? "" : TomlTypeConverter.ConvertToString(e.DefaultValue, e.SettingType); }
         static string Get(Field f) { string v; return _work.TryGetValue(f.Key, out v) ? v : ""; }
@@ -335,7 +366,12 @@ namespace AlternativeSpecialEffects
             }
             string group = null; bool subBar = false; _subBar = null; _pageBar = null;
             if (!string.IsNullOrEmpty(_f.Query)) { ShowFound(); UpdateStatus(); return; }
-            if (_curTab == FunnelTab) _body.Children.Add(PageTabs());
+            var tabPages = PagesOf(_curTab);
+            if (tabPages != null)
+            {
+                if (!tabPages.Contains(_curPage)) _curPage = tabPages[0];
+                if (tabPages.Count > 1) _body.Children.Add(PageTabs());   // one page: no strip
+            }
             if (_curSub == null || !SubGroups.Contains(_curSub) || !HasFields(_curTab, _curSub))
             {
                 _curSub = null;
@@ -344,13 +380,12 @@ namespace AlternativeSpecialEffects
             foreach (var f in Fields)
             {
                 if (f.Tab != _curTab) continue;
-                if (_curTab == FunnelTab && PageOf(f.Group) != _curPage) continue;
+                if (tabPages != null && PageOf(f.Group) != _curPage) continue;
                 if (SubGroups.Contains(f.Group))
                 {
                     if (!subBar)
                     {
                         subBar = true;
-                        if (f.Group.StartsWith("grp.hitC")) _body.Children.Add(GroupTitle(Loc.T("hdr.hitClasses")));
                         _body.Children.Add(SubTabs(_curTab));
                     }
                     if (f.Group != _curSub) continue;
@@ -413,7 +448,7 @@ namespace AlternativeSpecialEffects
         static FrameworkElement PageTabs()
         {
             _pageBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12f, 10f, 12f, 2f) };
-            foreach (var pg in Pages)
+            foreach (var pg in PagesOf(_curTab))
             {
                 string page = pg; bool sel = page == _curPage;
                 var b = _f.PageButton(Loc.T(page), sel, PageChanged(page), () => { _curPage = page; Show(); });
@@ -425,7 +460,7 @@ namespace AlternativeSpecialEffects
 
         static bool PageChanged(string page)
         {
-            foreach (var f in Fields) if (f.Tab == FunnelTab && PageOf(f.Group) == page && !Same(Get(f), Saved(f))) return true;
+            foreach (var f in Fields) if (f.Tab == _curTab && PageOf(f.Group) == page && !Same(Get(f), Saved(f))) return true;
             return false;
         }
 
@@ -562,7 +597,7 @@ namespace AlternativeSpecialEffects
             Grid.SetColumn(game, 2);
             g.Children.Add(game);
 
-            var rst = _f.ResetButton(Loc.T("set.resetTip"), () => { _work[f.Key] = Default(f); refresh(); mark(); });
+            var rst = _f.ResetButton(Loc.T("set.resetTip"), () => { _work[f.Key] = Default(f); refresh(); mark(); Toggled(f); });
             Grid.SetColumn(rst, 3);
             g.Children.Add(rst);
 
@@ -580,7 +615,7 @@ namespace AlternativeSpecialEffects
             var outer = new Border { Child = g, Padding = new Thickness(12f, 4f, 6f, 4f), Background = B(Color.FromArgb(0, 0, 0, 0)) };
             var lab = Text(Loc.T("lbl." + f.Key), CText); lab.VerticalAlignment = VerticalAlignment.Center;
             g.Children.Add(lab);
-            var btn = Btn(Loc.T("btn.run"), f.Act, 70f); btn.HorizontalAlignment = HorizontalAlignment.Left; btn.VerticalAlignment = VerticalAlignment.Center;
+            var btn = Btn(Loc.T("btn.run"), () => { WinFrame.CommitPending(); f.Act(); }, 70f); btn.HorizontalAlignment = HorizontalAlignment.Left; btn.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(btn, 1); g.Children.Add(btn);
             outer.MouseEnter += (o, e) =>
             {
@@ -607,9 +642,9 @@ namespace AlternativeSpecialEffects
             public bool Begin() { if (_f.Root == null || _body == null || !_f.Root.IsVisible) return false; _tab0 = _curTab; _page0 = _curPage; return true; }
             public int TabCount { get { return Tabs.Count; } }
             public bool TabUsable(int tab) { return true; }
-            public int Pages(int tab) { return Tabs[tab] == FunnelTab ? SettingsWindow.Pages.Count : 1; }
-            public void Show(int tab, int page) { _curTab = Tabs[tab]; if (_curTab == FunnelTab) _curPage = SettingsWindow.Pages[page]; SettingsWindow.Show(); }
-            public string Name(int tab, int page) { return Loc.T(Tabs[tab]) + (Tabs[tab] == FunnelTab ? "_p" + (page + 1) : ""); }
+            public int Pages(int tab) { var pp = PagesOf(Tabs[tab]); return pp == null ? 1 : pp.Count; }
+            public void Show(int tab, int page) { _curTab = Tabs[tab]; var pp = PagesOf(_curTab); if (pp != null) _curPage = pp[page]; SettingsWindow.Show(); }
+            public string Name(int tab, int page) { return Loc.T(Tabs[tab]) + (PagesOf(Tabs[tab]) != null ? "_p" + (page + 1) : ""); }
             public bool Rect(out float x, out float y, out float w, out float h) { return ShotFit.Rect(_f.Root, out x, out y, out w, out h); }
             public void FitMax() { _f.ClearHelp(); ShotFit.Max(_f.Root, _f.Move); }
             public void FitWidth() { ShotFit.Width(_f.Root, _body, _scroll, _f.Move, _f.ShotMinW); }
@@ -622,13 +657,13 @@ namespace AlternativeSpecialEffects
 
         static FrameworkElement NumberEditor(Field f, Action mark, out Action refresh)
         {
-            return _f.Number(() => Get(f), null, v => _work[f.Key] = v.ToString("0.##", CultureInfo.InvariantCulture), f.Step, f.Min, f.Max,
+            return _f.Number(() => Get(f), null, v => _work[f.Key] = v.ToString("0.####", CultureInfo.InvariantCulture), f.Step, f.Min, f.Max,
                              string.IsNullOrEmpty(f.Unit) ? null : Loc.Or("unit." + f.Key, f.Unit), mark, out refresh);
         }
 
         static FrameworkElement BoolEditor(Field f, Action mark, out Action refresh)
         {
-            return _f.Check(() => Get(f).Trim().Equals("true", StringComparison.OrdinalIgnoreCase), on => { _work[f.Key] = on ? "true" : "false"; mark(); }, out refresh);
+            return _f.Check(() => Get(f).Trim().Equals("true", StringComparison.OrdinalIgnoreCase), on => { _work[f.Key] = on ? "true" : "false"; mark(); Toggled(f); }, out refresh);
         }
 
         static FrameworkElement ChoiceEditor(Field f, Action mark, out Action refresh)

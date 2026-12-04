@@ -17,6 +17,7 @@ A Sea Power mod (BepInEx + RATS Keel or Anchor Chain) that collects the special 
 - Density of fire and smoke: a multiplier of the emitted particles.
 - Ship fire smoke lasts longer before it thins out (the smoke part of the animation is 5x slower by default, a setting; the flames keep the game's speed; late sprites grow and fade).
 - The sinking-bubbles effect of a wreck stops after N minutes of game time (also after a saved game is loaded).
+- The 3D explosion of an exploding magazine follows the power of the blast set by Alternative Damage Model (medium / large / the ammunition ship's explosion) and has its own size setting; the Debug tab can play any explosion effect at the selected ship.
 
 **Guns and view**
 - Machine gun burst and sound-loop fixes, gun hit sound fix.

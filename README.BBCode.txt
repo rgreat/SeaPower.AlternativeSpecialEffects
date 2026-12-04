@@ -21,6 +21,7 @@ Special effects of the 3D picture in one mod with its own settings window: light
 [*][b]Fire and smoke density:[/b] a multiplier of the number of emitted particles (1 = as in the game).
 [*][b]Smoke lasts longer:[/b] the smoke part of the fire animation runs slower, so the smoke thins out later (5x by default, adjustable; the flames keep the game's speed; late sprites grow and fade).
 [*][b]Wreck effect timer:[/b] the effect of a sinking wreck stops after N minutes of game time, also after a saved game is loaded.
+[*][b]Magazine explosion:[/b] the 3D explosion of an exploding magazine follows the power of the blast set by Alternative Damage Model (medium / large / the ammunition ship's explosion), with its own size setting; the Debug tab can play any explosion effect at the selected ship.
 [/olist]
 
 [h3]Guns[/h3]
