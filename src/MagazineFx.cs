@@ -28,8 +28,22 @@ namespace AlternativeSpecialEffects
         /// <summary>AppDomain data set by Alternative Damage Model: the power of the explosion of a magazine that is going off (float).</summary>
         public const string Channel = "rgreat.blast.power";
 
+        /// <summary>The NEW Alternative Damage Model multiplies the power of a magazine blast by 0.4 (its damage balance), and the channel
+        /// carries that scaled power. The thresholds (<see cref="LargeFrom"/>, <see cref="AmmoFrom"/>) and the size curve
+        /// (<see cref="AmmoSizeFrom"/>, <see cref="AmmoPowerMax"/>) were tuned for the unscaled formula (6 x the square root of the
+        /// charges left), so the power taken from the channel is scaled back by 1 / 0.4 before use. Must match ADM's multiplier;
+        /// against an older ADM (that does not multiply) set <see cref="AdmBlastScale"/> to 1.</summary>
+        public const float AdmBlastScale = 0.4f, AdmPowerComp = 1f / AdmBlastScale;
+
         public static Func<bool> IsEnabled = () => false;
         public static Func<float> Scale = () => 1f;
+        /// <summary>[Effects] MagazineChainMerge: the effects of magazines that go off one after another in one place are made as ONE effect (see <see cref="Defer"/>).</summary>
+        public static Func<bool> MergeOn = () => false;
+        /// <summary>[Effects] MagazineSmallScale: the medium effect of a magazine is scaled by the blast power (see <see cref="MediumSize"/>).</summary>
+        public static Func<bool> SmallScaleOn = () => false;
+        public const float MergeWindow = 0.5f;     // seconds (game time) after the first explosion of a chain: what goes off in this time joins it
+        public const float MergeRadiusM = 30f;     // metres: explosions of one ship closer than this to the first one are one section's chain
+        const float MetresPerUnit = 67f;           // the world unit of the game in metres (as in the draw-order dump)
         public static Action<string> Trace = s => { };
         public static Action<string> Log = s => { };
 
@@ -46,8 +60,8 @@ namespace AlternativeSpecialEffects
             "bomb_hit_ground_large", "kill_life_raft" };
         static readonly HashSet<string> EffectClasses = new HashSet<string> { "SmallShipHitExplosion", "MediumShipHitExplosion", "LargeShipHitExplosion", "SecondaryExplosions" };
 
-        static Type _tEffect, _tEp;
-        static FieldInfo _fEpEffect, _fEffClass, _fEffSingle, _fEffAvail, _fEffIgnored, _fEffScale, _fEffName, _fEffPos, _fEffRot;
+        static Type _tEffect, _tEp, _tEm;
+        static FieldInfo _fEpPos, _fEpParent, _fEpEffect, _fEffClass, _fEffSingle, _fEffAvail, _fEffIgnored, _fEffScale, _fEffName, _fEffPos, _fEffRot;
         static MethodInfo _mSpawn, _mRpSelected, _mLoadRes;
         static PropertyInfo _pRpInstance;
         static bool _ok;
@@ -62,10 +76,10 @@ namespace AlternativeSpecialEffects
             try
             {
                 _tEffect = asm.GetType("SeaPower.Effect"); _tEp = asm.GetType("SeaPower.EffectParameters");
-                var tEm = asm.GetType("SeaPower.EffectsManager");
+                var tEm = asm.GetType("SeaPower.EffectsManager"); _tEm = tEm;
                 var tRp = asm.GetType("SeaPower.RenderPosition"); var tSg = asm.GetType("SeaPower.Singleton`1"); var tRl = asm.GetType("SeaPower.ResourceLoader");
                 if (_tEffect == null || _tEp == null || tEm == null) { Trace("MagazineFx: game types not found"); return false; }
-                _fEpEffect = _tEp.GetField("_effect", all);
+                _fEpEffect = _tEp.GetField("_effect", all); _fEpPos = _tEp.GetField("_position", all); _fEpParent = _tEp.GetField("_parent", all);
                 _fEffClass = _tEffect.GetField("_effectClassName", all); _fEffSingle = _tEffect.GetField("_singleEffect", all);
                 _fEffAvail = _tEffect.GetField("_isAvailable", all); _fEffIgnored = _tEffect.GetField("_isIgnored", all);
                 _fEffScale = _tEffect.GetField("_scale", all); _fEffName = _tEffect.GetField("_name", all);
@@ -96,37 +110,125 @@ namespace AlternativeSpecialEffects
             return AmmoSizeMin + (AmmoSizeMax - AmmoSizeMin) * Math.Max(0f, Math.Min(1f, t));
         }
 
+        // Size of the medium ship hit explosion by the power of the blast: MediumSizeMin up to the power MediumSizeFrom, then up to 1.0 at LargeFrom,
+        // on the same logarithmic curve as the ammunition explosion's (equal steps of the power ratio give equal steps of the size). Multiplied by the
+        // setting Magazine effect size. With Alternative Damage Model 2.4+ a machine-gun magazine explodes with a power of about 15 (36 by the unscaled
+        // formula) - until now even such a box showed the full-size medium effect, which was made for a ship gun's hit. With [Effects] MagazineSmallScale
+        // off the medium effect keeps its own size, as before.
+        public const float MediumSizeMin = 0.4f, MediumSizeFrom = 40f;
+        public static float MediumSize(float power)
+        {
+            float t = (float)(Math.Log(Math.Max(power, MediumSizeFrom) / MediumSizeFrom) / Math.Log(LargeFrom / MediumSizeFrom));
+            return MediumSizeMin + (1f - MediumSizeMin) * Math.Max(0f, Math.Min(1f, t));
+        }
+
         // ------------------------------------------------------------ the effect of a magazine explosion
 
-        static void SpawnPrefix(object ep)
+        static bool _flushing;   // our own call of spawnEffect for a merged effect: the prefix lets it through
+
+        /// <summary>Prefix of EffectsManager.spawnEffect. During a magazine explosion (the power comes through the channel) the effect is not made at once when the merging is on:
+        /// it waits for the chain (<see cref="Defer"/>), the game's spawn is skipped.</summary>
+        static bool SpawnPrefix(object ep, ref GameObject __result)
         {
-            if (!_ok || ep == null) return;
+            if (!_ok || ep == null || _flushing) return true;
             try
             {
                 var data = AppDomain.CurrentDomain.GetData(Channel);
-                if (!(data is float)) return;
-                float power = (float)data;
-                Trace("MagazineFx: spawnEffect during a magazine explosion, blast power " + power.ToString("0") + ", effect " + (_fEffName == null || _fEpEffect.GetValue(ep) == null ? "?" : _fEffName.GetValue(_fEpEffect.GetValue(ep))) + ", enabled " + IsEnabled());
+                if (!(data is float)) return true;
+                float power = (float)data * AdmPowerComp;   // the channel carries ADM's 0.4 x power; the thresholds want the unscaled formula
+                Trace("MagazineFx: spawnEffect during a magazine explosion, blast power " + power.ToString("0") + " (channel " + ((float)data).ToString("0") + "), effect " + (_fEffName == null || _fEpEffect.GetValue(ep) == null ? "?" : _fEffName.GetValue(_fEpEffect.GetValue(ep))) + ", enabled " + IsEnabled() + ", merging " + MergeOn());
                 AppDomain.CurrentDomain.SetData(Channel, null);   // only the first effect of this explosion: the secondary explosion's
-                if (power <= 0f || !IsEnabled()) return;
-                var orig = _fEpEffect.GetValue(ep);
-                if (orig == null) return;
-                string cls = power >= AmmoFrom ? AmmoEffect : power >= LargeFrom ? "LargeShipHitExplosion" : "MediumShipHitExplosion";
-                var clone = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(_tEffect);
-                foreach (var f in _tEffect.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)) f.SetValue(clone, f.GetValue(orig));
-                if (cls == AmmoEffect) { _fEffClass.SetValue(clone, ""); _fEffSingle.SetValue(clone, LoadEffect(AmmoPath)); }
-                else { _fEffClass.SetValue(clone, cls); _fEffSingle.SetValue(clone, null); }
-                if (_fEffAvail != null) _fEffAvail.SetValue(clone, true);
-                if (_fEffIgnored != null) _fEffIgnored.SetValue(clone, false);
-                _fEpEffect.SetValue(ep, clone);
-                float k = Scale();
-                if (cls == "LargeShipHitExplosion") k *= LargeSize;   // the large ship explosion is a bit smaller for a magazine
-                if (cls == AmmoEffect) k *= AmmoSize(power);   // the ammunition ship's explosion is huge: its own size by the power of the blast
-                _soundNext = cls == AmmoEffect;
-                _scaleNext = k == 1f ? 0f : Math.Max(0.001f, k);   // the effect the game spawns next is made this much bigger (SpawnedPostfix)
-                Log("Magazine explosion effect: " + cls + (k == 1f ? "" : " x" + k.ToString("0.##")) + " (blast power " + power.ToString("0") + ")");
+                if (power <= 0f || !IsEnabled()) return true;
+                if (MergeOn() && _fEpPos != null && _mSpawn != null && Defer(ep, power)) { __result = null; return false; }
+                Apply(ep, power);
             }
             catch (Exception e) { Trace("MagazineFx.SpawnPrefix: " + e.Message); }
+            return true;
+        }
+
+        /// <summary>Puts the effect of the blast power into the parameters of this spawn (and asks for its size and sound).</summary>
+        static void Apply(object ep, float power)
+        {
+            var orig = _fEpEffect.GetValue(ep);
+            if (orig == null) return;
+            string cls = power >= AmmoFrom ? AmmoEffect : power >= LargeFrom ? "LargeShipHitExplosion" : "MediumShipHitExplosion";
+            var clone = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(_tEffect);
+            foreach (var f in _tEffect.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)) f.SetValue(clone, f.GetValue(orig));
+            if (cls == AmmoEffect) { _fEffClass.SetValue(clone, ""); _fEffSingle.SetValue(clone, LoadEffect(AmmoPath)); }
+            else { _fEffClass.SetValue(clone, cls); _fEffSingle.SetValue(clone, null); }
+            if (_fEffAvail != null) _fEffAvail.SetValue(clone, true);
+            if (_fEffIgnored != null) _fEffIgnored.SetValue(clone, false);
+            _fEpEffect.SetValue(ep, clone);
+            float k = Scale();
+            if (cls == "LargeShipHitExplosion") k *= LargeSize;   // the large ship explosion is a bit smaller for a magazine
+            if (cls == "MediumShipHitExplosion" && SmallScaleOn()) k *= MediumSize(power);   // the smallest magazines: a smaller medium effect (see MediumSize)
+            if (cls == AmmoEffect) k *= AmmoSize(power);   // the ammunition ship's explosion is huge: its own size by the power of the blast
+            _soundNext = cls == AmmoEffect;
+            _scaleNext = k == 1f ? 0f : Math.Max(0.001f, k);   // the effect the game spawns next is made this much bigger (SpawnedPostfix)
+            Log("Magazine explosion effect: " + cls + (k == 1f ? "" : " x" + k.ToString("0.##")) + " (blast power " + power.ToString("0") + ")");
+        }
+
+        // ------------------------------------------------------------ chains of explosions
+
+        /// <summary>The magazine explosions of one chain: the same ship, near the first one, within <see cref="MergeWindow"/> of it.</summary>
+        sealed class Chain
+        {
+            public object Ep;            // the parameters of the first spawn (the merged effect is spawned with them)
+            public Transform Parent;     // the ship
+            public float Start, Power; public int N;
+            public Vector3 FirstLocal, SumLocal, FirstWorld, SumWorld;
+        }
+        static readonly List<Chain> Chains = new List<Chain>();
+
+        static Vector3 FirstPos(Chain c) { return c.Parent != null ? c.Parent.TransformPoint(c.FirstLocal) : c.FirstWorld; }
+
+        /// <summary>Keeps the explosion: it joins the chain of its ship that started less than <see cref="MergeWindow"/> ago and whose first explosion is closer than
+        /// <see cref="MergeRadiusM"/>, else it starts a new chain. The positions are kept in the ship's own space (the ship moves while the chain waits).</summary>
+        static bool Defer(object ep, float power)
+        {
+            var pos = (Vector3)_fEpPos.GetValue(ep); var parent = _fEpParent == null ? null : _fEpParent.GetValue(ep) as Transform;
+            float now = Time.time, r = MergeRadiusM / MetresPerUnit;
+            Vector3 local = parent != null ? parent.InverseTransformPoint(pos) : pos;
+            foreach (var c in Chains)
+            {
+                if (c.Parent != parent || now - c.Start >= MergeWindow || (FirstPos(c) - pos).sqrMagnitude > r * r) continue;
+                c.N++; c.Power += power; c.SumLocal += local; c.SumWorld += pos;
+                Trace("MagazineFx: explosion " + c.N + " joins the chain (blast power " + power.ToString("0") + ", sum " + c.Power.ToString("0") + ", " + ((FirstPos(c) - pos).magnitude * MetresPerUnit).ToString("0") + " m from the first, " + (now - c.Start).ToString("0.00") + " s after it)");
+                return true;
+            }
+            Chains.Add(new Chain { Ep = ep, Parent = parent, Start = now, Power = power, N = 1, FirstLocal = local, SumLocal = local, FirstWorld = pos, SumWorld = pos });
+            Trace("MagazineFx: a chain of magazine explosions starts (blast power " + power.ToString("0") + "), the effect comes in " + MergeWindow.ToString("0.0#") + " s");
+            return true;
+        }
+
+        /// <summary>Every frame (the plugin's Update): the chains whose time is up make their one effect.</summary>
+        public static void Tick()
+        {
+            if (Chains.Count == 0) return;
+            bool all = !MergeOn() || !IsEnabled();   // the merging was switched off: nothing waits any longer
+            float now = Time.time;
+            for (int i = Chains.Count - 1; i >= 0; i--)
+            {
+                var c = Chains[i];
+                if (!all && now >= c.Start && now - c.Start < MergeWindow) continue;
+                Chains.RemoveAt(i);
+                try { Flush(c); } catch (Exception e) { Trace("MagazineFx.Flush: " + e.Message); }
+            }
+        }
+
+        /// <summary>One effect for the chain: the summed power, in the middle of the explosions; then the watching starts again with the next explosion.</summary>
+        static void Flush(Chain c)
+        {
+            bool ship = c.Parent != null;
+            var pos = ship ? c.Parent.TransformPoint(c.SumLocal / c.N) : c.SumWorld / c.N;
+            _fEpPos.SetValue(c.Ep, pos);
+            if (!ship && _fEpParent != null) _fEpParent.SetValue(c.Ep, null);   // the ship is gone: a world effect
+            Apply(c.Ep, c.Power);
+            Log("Magazine explosions merged: " + c.N + " in one effect, blast power sum " + c.Power.ToString("0"));
+            var inst = _tEm.Assembly.GetType("SeaPower.Singleton`1").MakeGenericType(_tEm).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.FlattenHierarchy).GetValue(null, null);
+            _flushing = true;
+            try { _mSpawn.Invoke(inst, _mSpawn.GetParameters().Length == 2 ? new object[] { c.Ep, -1f } : new object[] { c.Ep }); }
+            finally { _flushing = false; }
         }
 
         /// <summary>Postfix of EffectsManager.SpawnEffectObject: the effect spawned right after a size was asked for gets it; a pooled instance that had one gets its own size back.</summary>

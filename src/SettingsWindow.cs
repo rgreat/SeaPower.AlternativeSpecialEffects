@@ -60,8 +60,20 @@ namespace AlternativeSpecialEffects
             string key, v;
             return Masters.TryGetValue(tab, out key) && _work.TryGetValue(key, out v) && v.Trim().Equals("false", StringComparison.OrdinalIgnoreCase);
         }
-        static bool Hidden(Field f) { string key; return Masters.TryGetValue(f.Tab, out key) && f.Key != key && MasterOff(f.Tab); }
-        static void Toggled(Field f) { if (Masters.ContainsValue(f.Key)) Show(); }
+        /// <summary>The master switch of a group inside a tab: with it off the group shows this one option only (High Quality Particles Ordering hides the options that belong to it).</summary>
+        static readonly Dictionary<string, string> GroupMasters = new Dictionary<string, string> { { "grp.experimental", "Experimental/HighQualityParticlesOrdering" } };
+        static bool GroupOff(string group)
+        {
+            string key, v;
+            return GroupMasters.TryGetValue(group, out key) && _work.TryGetValue(key, out v) && v.Trim().Equals("false", StringComparison.OrdinalIgnoreCase);
+        }
+        static bool Hidden(Field f)
+        {
+            string key;
+            if (Masters.TryGetValue(f.Tab, out key) && f.Key != key && MasterOff(f.Tab)) return true;
+            return GroupMasters.TryGetValue(f.Group, out key) && f.Key != key && GroupOff(f.Group);
+        }
+        static void Toggled(Field f) { if (Masters.ContainsValue(f.Key) || GroupMasters.ContainsValue(f.Key)) Show(); }
 
         static string PageOf(string group)
         {
@@ -86,7 +98,7 @@ namespace AlternativeSpecialEffects
 
         static SettingsWindow()
         {
-            const string T1 = "tabs.lights", T2 = "tabs.fires", T3 = "tabs.world", T4 = "tabs.guns", T6 = "tabs.funnel", T7 = "tabs.fixes", T5 = "tabs.debug";
+            const string T1 = "tabs.lights", T2 = "tabs.fires", T3 = "tabs.world", T4 = "tabs.guns", T6 = "tabs.funnel", T7 = "tabs.fixes", T8 = "tabs.particles", T5 = "tabs.debug";
             Add(T1, "grp.lightsAll", "Effects/ModLights", "Custom Lights and flashes", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T1, "grp.flashes", "Effects/MuzzleFlashLight", "Light flash when guns fire", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T1, "grp.flashes", "Effects/HitFlashLight", "Light flash when shells hit", "", Kind.Bool, 0, 0, 0, "game: off");
@@ -113,11 +125,16 @@ namespace AlternativeSpecialEffects
             Add(T2, "grp.smoke", "Effects/SmokeSpreadGrowth", "Late smoke sprites grow", "% · 0 = game", Kind.Number, 10f, 0f, 200f);
             Add(T2, "grp.smoke", "Effects/SmokeSpreadFade", "Growing sprites fade", "% · 0 = game", Kind.Number, 10f, 0f, 300f);
             Add(T3, "grp.magazine", "Effects/MagazineEffects", "Magazine explosion effects", "", Kind.Bool, 0, 0, 0, "game: off");
+            Add(T3, "grp.magazine", "Effects/MagazineChainMerge", "Merge chained explosions", "", Kind.Bool, 0, 0, 0);
             Add(T3, "grp.magazine", "Effects/MagazineEffectSize", "Magazine effect size", "x size of the 3D explosion", Kind.Number, 0.1f, 0.1f, 10f);
+            Add(T3, "grp.magazine", "Effects/MagazineSmallScale", "Scale small magazine blasts", "", Kind.Bool, 0, 0, 0);
             Add(T3, "grp.view", "UI/HideUnobservedTargets3D", "Hide targets that are not seen in 3D", "", Kind.Bool, 0, 0, 0, "game: off");
             Add(T3, "grp.view", "UI/HideUnobservedSubmarines3D", "Hide submarines too", "", Kind.Bool, 0, 0, 0, "game: off");
-            Add(T3, "grp.experimental", "Experimental/HighQualityParticlesOrdering", "High Quality Particles Ordering (SLOW!)", "", Kind.Bool, 0, 0, 0);
-            Add(T3, "grp.experimental", "Experimental/FewerParticleDrawCalls", "Fewer draw calls (regroup by material)", "", Kind.Bool, 0, 0, 0);
+            Add(T8, "grp.experimental", "Experimental/HighQualityParticlesOrdering", "High Quality Particles Ordering (SLOW!)", "", Kind.Bool, 0, 0, 0);
+            Add(T8, "grp.experimental", "Experimental/FewerParticleDrawCalls", "Fewer draw calls (regroup by material)", "", Kind.Bool, 0, 0, 0);
+            Add(T8, "grp.experimental", "Experimental/ParticleOrderingSplashes", "Water splashes in the stream", "", Kind.Bool, 0, 0, 0);
+            Add(T8, "grp.experimental", "Experimental/ParticleBlocksByShip", "Particle blocks by ship", "", Kind.Bool, 0, 0, 0);
+            Add(T8, "grp.experimental", "Experimental/ParticleOrderingDistance", "Ordering distance", "m (0 = no limit)", Kind.Number, 500f, 0f, 50000f);
             Add(T4, "grp.hits", "Effects/GunHitEffects", "Custom gun hit effects", "", Kind.Bool, 0, 0, 0, "game: off");
             for (int c = 1; c <= HitEffects.Tiers; c++)
             {
@@ -199,6 +216,7 @@ namespace AlternativeSpecialEffects
             Add(T5, "grp.diagnostics", "Debug/CamOffBloom", "Off: Amplify Bloom (glow)", "", Kind.Bool, 0, 0, 0);
             Tabs.Remove(T3); Tabs.Insert(Tabs.IndexOf(T5), T3);   // "Other" goes just before Debug
             Tabs.Remove(T7); Tabs.Insert(Tabs.IndexOf(T3), T7);   // "Fixes" goes just before Other
+            Tabs.Remove(T8); Tabs.Insert(Tabs.IndexOf(T3), T8);   // "Particles" goes just before Other (after Fixes)
         }
 
         // ------------------------------------------------------------ colours (the game's dark panels)

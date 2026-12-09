@@ -20,7 +20,7 @@ A Sea Power mod (BepInEx + RATS Keel or Anchor Chain) that collects the special 
 - Density of fire and smoke: a multiplier of the emitted particles.
 - Ship fire smoke lasts longer before it thins out (the smoke part of the animation is 5x slower by default, a setting; the flames keep the game's speed; late sprites grow and fade).
 - The sinking-bubbles effect of a wreck stops after N minutes of game time (also after a saved game is loaded).
-- The 3D explosion of an exploding magazine follows the power of the blast set by Alternative Damage Model (medium / large / the ammunition ship's explosion) and has its own size setting; the Debug tab can play any explosion effect at the selected ship.
+- The 3D explosion of an exploding magazine follows the power of the blast set by Alternative Damage Model (medium / large / the ammunition ship's explosion) and has a sound and its own size setting; the smallest magazines (machine guns and the like) get a smaller medium explosion, by the power (Other tab, "Scale small magazine blasts"); magazines that explode one after another in one place of a ship (within 0.5 s, 30 m) make one common explosion of the summed power (Other tab, "Merge chained explosions"); the Debug tab can play any explosion effect at the selected ship.
 
 **Guns and view**
 - Machine gun burst and sound-loop fixes, gun hit sound fix.
@@ -29,6 +29,10 @@ A Sea Power mod (BepInEx + RATS Keel or Anchor Chain) that collects the special 
 - Gun shells at the speed of the fire table (on by default, works with the previous one): fast at first, slower toward the target, as the air drag does it.
 - Targets of other sides that are not seen visually are not drawn in 3D, with their wakes (fading out by themselves) and sonar cables. The camera does not centre on or follow them and returns to the selected one when it becomes visible (off by default). Submarines are included only with a separate option (also off).
 - More visible gun hit effects (10 classes by shell size, with their own effects and sizes, set in the window). Shells in flight get a shape, colour and size by the same classes (so big guns look different from small ones). Blinking red lights on life rafts (each switch works at once).
+
+**Experimental (Particles tab)**
+- High Quality Particles Ordering (SLOW!, off by default): the sprites of fire columns, funnel smoke, hit effects and splashes are baked and drawn in one stream sorted from far to near by the mod, instead of the game's sorting per effect. Sub-options: regroup by material (fewer draw calls), water splashes in the stream (upright and stretched sprites, joined to the nearest ship; the large flat ring stays with the game), blocks by ship (a sort per ship, blocks that overlap on the screen are joined), the distance beyond which the game draws the effects itself (1000 m).
+- Fireballs of explosions are always drawn above the smoke columns.
 
 ## Settings
 

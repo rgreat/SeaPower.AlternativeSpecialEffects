@@ -7,7 +7,7 @@ using UnityEngine.Rendering;
 namespace AlternativeSpecialEffects
 {
     /// <summary>
-    /// EXPERIMENT ([Experimental] HighQualityParticlesOrdering, off by default; Other > Experimental > High Quality Particles Ordering (SLOW!)): the sprites of the registered particle systems (fire columns, funnel smoke, every effect the game spawns:
+    /// EXPERIMENT ([Experimental] HighQualityParticlesOrdering, off by default; Particles > Experimental > High Quality Particles Ordering (SLOW!)): the sprites of the registered particle systems (fire columns, funnel smoke, every effect the game spawns:
     /// explosions, splashes) are drawn in ONE stream sorted by the distance of every SPRITE, not of whole systems.
     ///
     /// WHY. Unity sorts whole renderers (queue, sortingOrder, the distance to the bounds' centre): a 220 m fire column and an explosion inside it can never interleave, so the
@@ -35,10 +35,48 @@ namespace AlternativeSpecialEffects
             }
             catch (Exception e) { AsePlugin.TraceLine("merged material log: " + e.Message); }
         }
-        /// <summary>[Experimental] FewerParticleDrawCalls (off by default): the regrouping of the sprites by material (see Frame).</summary>
+        /// <summary>[Experimental] FewerParticleDrawCalls (on by default): the regrouping of the sprites by material (see Frame).</summary>
         public static Func<bool> Regroup = () => false;
+        /// <summary>[Experimental] ParticleBlocksByShip: the stream is split into blocks, one per ship (see Frame). The type of the game's ObjectBase (the owner of an effect).</summary>
+        public static Func<bool> Split = () => false;
+        public static Func<Type> OwnerType = () => null;
+        /// <summary>[Experimental] ParticleOrderingSplashes: the sprites of the Stretch / Horizontal / Vertical render modes (water splashes) are in the stream too; a renderer with custom vertex streams never is.</summary>
+        public static Func<bool> Splashes = () => false;
+        public const float ShipNearM = 300f;   // metres: an effect that has no ship (a splash) belongs to the nearest ship closer than this
+        /// <summary>[Experimental] ParticleOrderingDistance: metres from the main camera; the effects of a ship (or the world's) farther than this are not in the stream, the game draws them itself. 0 = no limit.</summary>
+        public static Func<float> MaxDist = () => 0f;
+        const float MetresPerUnit = 67f;   // the world unit of the game in metres (as in MagazineFx)
+        static int _statFar; static readonly Dictionary<int, float> OwnerNear = new Dictionary<int, float>();   // squared distance of the nearest sprite system of an owner
+        static int _statBlocks, _statShips; static double _msBlocks;
+        static readonly Dictionary<int, int> OwnerGrp = new Dictionary<int, int>();
+        static float[] GX0 = new float[16], GY0 = new float[16], GX1 = new float[16], GY1 = new float[16]; static int[] UF = new int[16], ClOf = new int[16];
+        static int[] QCl = new int[1024], PI = new int[1024], SegA = new int[16], SegAt = new int[16]; static float[] PK = new float[1024];
 
-        sealed class Item { public ParticleSystemRenderer R; public ParticleSystem Ps; public bool Ours, Bad; public UnityEngine.Rendering.ShadowCastingMode Sh; public Vector3 Lo, Hi; public int N; public string Why = "not seen yet"; public MaterialPropertyBlock Mpb; }
+        static Component OwnerOf(Item it)
+        {
+            if (it.Owner != null) return it.Owner;
+            if (--it.Retry > 0) return null;
+            it.Retry = 30; var t = OwnerType(); if (t != null && it.R != null) it.Owner = it.R.GetComponentInParent(t);
+            if (it.Owner == null && !it.NearTried && it.R != null) { it.NearTried = true; it.Owner = NearestShip(it); }
+            return it.Owner;
+        }
+
+        /// <summary>An effect in the world (a splash of a shell, a torpedo) has no ship above it: it belongs to the ship nearest to it (closer than <see cref="ShipNearM"/>), found once,
+        /// among the ships that have effects of their own (fires, smoke) in the stream. None near = the world.</summary>
+        static Component NearestShip(Item it)
+        {
+            var pos = it.R.transform.position; float lim = ShipNearM / MetresPerUnit, best = lim * lim; Component found = null;
+            foreach (var o in Items)
+            {
+                if (o == it || o.Owner == null || o.R == null) continue;
+                float d = (o.R.transform.position - pos).sqrMagnitude;
+                if (d < best) { best = d; found = o.Owner; }
+            }
+            return found;
+        }
+        static int Find(int x) { while (UF[x] != x) { UF[x] = UF[UF[x]]; x = UF[x]; } return x; }
+
+        sealed class Item { public ParticleSystemRenderer R; public ParticleSystem Ps; public Component Owner; public int Retry; public bool Sampled, Far, NearTried, StreamsChecked, StreamsCustom; public string Streams; public bool Ours, Bad; public UnityEngine.Rendering.ShadowCastingMode Sh; public Vector3 Lo, Hi; public int N; public string Why = "not seen yet"; public MaterialPropertyBlock Mpb; }
         static readonly List<Item> Items = new List<Item>();
         static readonly Dictionary<ParticleSystemRenderer, Item> Known = new Dictionary<ParticleSystemRenderer, Item>();
 
@@ -75,7 +113,7 @@ namespace AlternativeSpecialEffects
         {
             public Material Mat; public MaterialPropertyBlock Mpb;
             public Vector3[] V = new Vector3[0]; public Color32[] C = new Color32[0]; public Vector4[][] U = { new Vector4[0], new Vector4[0], new Vector4[0], new Vector4[0] };
-            public int Tok; public bool HasC; public bool[] HasUv = new bool[4]; public int Quads; public int[] Pat = { 0, 1, 2, 2, 3, 0 };
+            public int Grp, Tok; public bool HasC; public bool[] HasUv = new bool[4]; public int Quads; public int[] Pat = { 0, 1, 2, 2, 3, 0 };
         }
         static readonly List<Snap> Snaps = new List<Snap>();
         static Vtx[] VB = new Vtx[4096]; static int[] IB = new int[6144];
@@ -93,7 +131,7 @@ namespace AlternativeSpecialEffects
         {
             var ci = System.Globalization.CultureInfo.InvariantCulture;
             return "merged particles " + (_hooked != null && _cb != null ? "on" : "off") + ": systems " + _statSystems + ", sprites " + _statQuads + ", runs " + _statRuns + " (" + _statRunsRaw + " before the regrouping)"
-                + ", bake " + _msBake.ToString("0.0", ci) + " ms, sort " + _msSort.ToString("0.0", ci) + " ms, regroup " + _msOrder.ToString("0.0", ci) + " ms, build " + _msBuild.ToString("0.0", ci) + " ms";
+                + ", beyond the distance " + _statFar + ", blocks " + _statBlocks + " (ships " + _statShips + ")" + ", bake " + _msBake.ToString("0.0", ci) + " ms, sort " + _msSort.ToString("0.0", ci) + " ms, regroup " + _msOrder.ToString("0.0", ci) + " ms, build " + _msBuild.ToString("0.0", ci) + " ms";
         }
 
         /// <summary>For the draw-order dump: is this renderer drawn by the merged stream, and if not, why.</summary>
@@ -121,7 +159,29 @@ namespace AlternativeSpecialEffects
             // ONLY Billboard: the baked Stretch / Horizontal / Vertical billboards looked wrong (user, 2026-12-04, build 20261204.0348+: flat splash planes with visible
             // square edges and a pink disc at the start of a fire); the first test versions merged Billboard only and looked right
             var rm = r.renderMode;
-            if (rm != ParticleSystemRenderMode.Billboard) { it.Why = "render mode " + rm; return false; }
+            // flat sprites (HorizontalBillboard): only the large splash ring 'splash_large' is drawn wrong from the stream (2026-12-08, user: translucent square with visible edges);
+            // the small ring 'splash_small' looks right, so only the large one stays with the game. Upright (Vertical) and stretched sprites are in.
+            bool flat = rm == ParticleSystemRenderMode.Stretch || rm == ParticleSystemRenderMode.VerticalBillboard
+                || (rm == ParticleSystemRenderMode.HorizontalBillboard && r.gameObject.name.IndexOf("large", StringComparison.OrdinalIgnoreCase) < 0);
+            if (rm != ParticleSystemRenderMode.Billboard && !(flat && Splashes())) { it.Why = "render mode " + rm; return false; }
+            // the baked mesh holds Position, Color and UV only: a renderer whose shader reads other vertex streams (frame blending, random, age ...) would draw wrong sprites
+            if (!it.StreamsChecked)
+            {
+                it.StreamsChecked = true;
+                try
+                {
+                    var l = new List<ParticleSystemVertexStream>(); r.GetActiveVertexStreams(l);
+                    it.Streams = string.Join(", ", l.ConvertAll(x => x.ToString()).ToArray());
+                    // the two layouts a renderer reports without custom streams: Position, Color, UV (new systems) and Position, Normal, Color, UV, UV2 (the old default; the trace of 2026-12-08
+                    // showed it on EVERY renderer, smoke and splashes alike, so it is the plain layout and not a sign of custom data)
+                    bool plain3 = l.Count == 3 && l[0] == ParticleSystemVertexStream.Position && l[1] == ParticleSystemVertexStream.Color && l[2] == ParticleSystemVertexStream.UV;
+                    bool plain5 = l.Count == 5 && l[0] == ParticleSystemVertexStream.Position && l[1] == ParticleSystemVertexStream.Normal && l[2] == ParticleSystemVertexStream.Color && l[3] == ParticleSystemVertexStream.UV && l[4] == ParticleSystemVertexStream.UV2;
+                    it.StreamsCustom = !(plain3 || plain5);
+                    if (it.StreamsCustom) AsePlugin.TraceLine("ParticleMerge: '" + r.name + "' stays native: custom vertex streams [" + it.Streams + "] (render mode " + rm + ", shader '" + (r.sharedMaterial != null && r.sharedMaterial.shader != null ? r.sharedMaterial.shader.name : "?") + "')");
+                }
+                catch (Exception e) { it.StreamsCustom = false; AsePlugin.TraceLine("ParticleMerge: vertex streams of '" + r.name + "': " + e.Message); }
+            }
+            if (it.StreamsCustom) { it.Why = "custom vertex streams [" + it.Streams + "]"; return false; }
             if (it.Ps.trails.enabled) { it.Why = "trails"; return false; }
             mat = r.sharedMaterial;
             if (mat == null || mat.shader == null) { it.Why = "no material"; return false; }
@@ -185,10 +245,29 @@ namespace AlternativeSpecialEffects
             for (int i = Items.Count - 1; i >= 0; i--) if (Items[i].R == null) Items.RemoveAt(i);
             int sn = 0, nq = 0; Vector3 cp = cam.transform.position, fwd = cam.transform.forward;
             var vp = cam.projectionMatrix * cam.worldToCameraMatrix;
-            MatTok.Clear(); _tokSeq = 0;
+            MatTok.Clear(); _tokSeq = 0; OwnerGrp.Clear(); bool split = Split();
+            float maxM = MaxDist(), maxU = maxM / MetresPerUnit; _statFar = 0; OwnerNear.Clear();
+            if (maxM > 0f)
+                foreach (var it in Items)
+                {
+                    if (it.R == null) continue;
+                    var ow = OwnerOf(it); if (ow == null) continue;
+                    float d = (it.R.transform.position - cp).sqrMagnitude, o; int oid = ow.GetInstanceID();
+                    if (!OwnerNear.TryGetValue(oid, out o) || d < o) OwnerNear[oid] = d;
+                }
             foreach (var it in Items)
             {
                 Material mat;
+                if (maxM > 0f && it.R != null)
+                {
+                    // the distance of the NEAREST sprite system of the ship (its effects go together; the ship's own transform may not be where it is drawn), of the effect itself when it has no ship;
+                    // 10 % of hysteresis so that an effect on the border does not flicker
+                    var ow = OwnerOf(it); float d2;
+                    if (ow == null || !OwnerNear.TryGetValue(ow.GetInstanceID(), out d2)) d2 = (it.R.transform.position - cp).sqrMagnitude;
+                    float lim = it.Ours ? maxU : maxU * 0.9f; bool far = d2 > lim * lim;
+                    if (far != it.Far) { it.Far = far; AsePlugin.TraceLine("ParticleMerge: '" + it.R.name + "' " + (far ? "goes native" : "joins the stream") + ": " + (Mathf.Sqrt(d2) * MetresPerUnit).ToString("0") + " m from the camera (limit " + maxM.ToString("0") + " m)" + (ow != null ? ", ship '" + ow.name + "'" : ", no ship")); }
+                    if (far) { if (it.Ours) Give(it); it.Why = "farther than " + maxM.ToString("0") + " m"; _statFar++; continue; }
+                }
                 if (!Mergeable(it, out mat)) { if (it.Ours) Give(it); continue; }
                 if (!it.Ours) Take(it);
                 if (it.Ps.particleCount == 0) continue;
@@ -197,9 +276,25 @@ namespace AlternativeSpecialEffects
                 int vc = _bake.vertexCount; if (vc < 4) continue;
                 if (vc != it.Ps.particleCount * 4 && vc % 4 != 0) { it.Bad = true; it.Why = "baked mesh is not quads (" + vc + " vertices, " + it.Ps.particleCount + " particles)"; Give(it); continue; }
                 it.Why = "merged";
+                if (!it.Sampled && it.R.renderMode != ParticleSystemRenderMode.Billboard)
+                {
+                    // one-time look at what BakeMesh gives for a flat / stretched sprite (the 2026-12-04 splash planes were flat squares of one colour: the UVs?)
+                    it.Sampled = true;
+                    try
+                    {
+                        var sb = new System.Text.StringBuilder("ParticleMerge: baked sample of '" + it.R.name + "' (" + it.R.renderMode + ", " + vc + " vertices, " + it.Ps.particleCount + " particles, material '" + (mat != null ? mat.name : "?") + "'): attributes");
+                        foreach (var at in _bake.GetVertexAttributes()) sb.Append(" ").Append(at.attribute).Append("/").Append(at.format).Append("x").Append(at.dimension);
+                        var sv = new List<Vector3>(); var su = new List<Vector4>(); var sc = new List<Color32>(); _bake.GetVertices(sv); if (_bake.HasVertexAttribute(VertexAttribute.TexCoord0)) _bake.GetUVs(0, su); if (_bake.HasVertexAttribute(VertexAttribute.Color)) _bake.GetColors(sc);
+                        for (int j = 0; j < 4 && j < sv.Count; j++) sb.Append(" | v").Append(j).Append(" ").Append(sv[j].ToString("0.00")).Append(su.Count > j ? " uv " + su[j].ToString("0.000") : "").Append(sc.Count > j ? " c " + sc[j].ToString() : "");
+                        AsePlugin.TraceLine(sb.ToString());
+                    }
+                    catch (Exception e) { AsePlugin.TraceLine("ParticleMerge: baked sample failed: " + e.Message); }
+                }
                 while (Snaps.Count <= sn) Snaps.Add(new Snap());
                 var s = Snaps[sn];
                 s.Mat = mat; s.Mpb = null; LogMaterial(mat);
+                s.Grp = 0;
+                if (split) { var ow = OwnerOf(it); if (ow != null) { int oid = ow.GetInstanceID(), g; if (!OwnerGrp.TryGetValue(oid, out g)) { g = OwnerGrp.Count + 1; OwnerGrp[oid] = g; } s.Grp = g; } }
                 if (it.R.HasPropertyBlock()) { if (it.Mpb == null) it.Mpb = new MaterialPropertyBlock(); it.R.GetPropertyBlock(it.Mpb); s.Mpb = it.Mpb; }
                 // one token per run-able kind: the same material without a property block joins; a system with its own block is a kind of its own
                 if (s.Mpb != null) s.Tok = ++_tokSeq; else { int tk; if (!MatTok.TryGetValue(mat, out tk)) { tk = ++_tokSeq; MatTok[mat] = tk; } s.Tok = tk; }
@@ -241,24 +336,57 @@ namespace AlternativeSpecialEffects
             }
             _msBake = sw.Elapsed.TotalMilliseconds; sw.Reset(); sw.Start();
             _statSystems = sn; _statQuads = nq;
-            if (nq > 0) Array.Sort(QKey, QId, 0, nq);   // near -> far; drawn from the far end
-            _msSort = sw.Elapsed.TotalMilliseconds; sw.Reset(); sw.Start();
-            // far -> near. A sprite moves back past the ones that do not meet it on the screen, up to the last sprite of its own material (Window sprites at most):
-            // the picture is the same, the runs of one material are longer, fewer draw calls
-            Grow(ref Ord, nq); int m = 0, raw = 0, pt = -1, win = Regroup() ? Window : 0;
-            for (int k = 0; k < nq; k++)
+            // the blocks: the sprites of one ship (group 0: the rest of the world) are a block; two blocks whose rectangles on the screen meet are ONE block (what does not meet commutes:
+            // the picture is the same as with the one sort of everything). Every block is sorted and regrouped by itself: smaller sorts, short windows.
+            int nc = 1; int[] ids = QId; SegA[0] = 0; SegA[1] = nq;
+            if (split && nq > 0 && OwnerGrp.Count > 0)
             {
-                int id = QId[nq - 1 - k], tk = QTok[id];
-                if (tk != pt) { raw++; pt = tk; }
-                int at = m, lo = win == 0 ? m : Math.Max(0, m - win);
-                for (int j = m - 1; j >= lo; j--)
+                int ng = OwnerGrp.Count + 1;
+                if (GX0.Length < ng) { GX0 = new float[ng * 2]; GY0 = new float[ng * 2]; GX1 = new float[ng * 2]; GY1 = new float[ng * 2]; UF = new int[ng * 2]; ClOf = new int[ng * 2]; }
+                for (int g = 0; g < ng; g++) { GX0[g] = GY0[g] = float.MaxValue; GX1[g] = GY1[g] = float.MinValue; UF[g] = g; ClOf[g] = -1; }
+                for (int i = 0; i < nq; i++)
                 {
-                    int e = Ord[j];
-                    if (QTok[e] == tk) { at = j + 1; break; }
-                    if (RX0[e] <= RX1[id] && RX0[id] <= RX1[e] && RY0[e] <= RY1[id] && RY0[id] <= RY1[e]) break;   // they meet: the order matters, stop here
+                    int g = Snaps[QSys[i]].Grp;
+                    if (RX0[i] < GX0[g]) GX0[g] = RX0[i]; if (RY0[i] < GY0[g]) GY0[g] = RY0[i]; if (RX1[i] > GX1[g]) GX1[g] = RX1[i]; if (RY1[i] > GY1[g]) GY1[g] = RY1[i];
                 }
-                if (at < m) Array.Copy(Ord, at, Ord, at + 1, m - at);
-                Ord[at] = id; m++;
+                for (int g = 0; g < ng; g++) for (int h = g + 1; h < ng; h++)
+                    if (GX0[g] <= GX1[h] && GX0[h] <= GX1[g] && GY0[g] <= GY1[h] && GY0[h] <= GY1[g]) { int ra = Find(g), rb = Find(h); if (ra != rb) UF[ra] = rb; }
+                nc = 0; for (int g = 0; g < ng; g++) { int r = Find(g); if (GX0[g] > GX1[g]) continue; if (ClOf[r] < 0) ClOf[r] = nc++; }
+                if (nc > 1)
+                {
+                    Grow(ref QCl, nq); Grow(ref PI, nq); Grow(ref PK, nq); Grow(ref SegA, nc + 2); Grow(ref SegAt, nc + 2);
+                    for (int c = 0; c <= nc; c++) SegA[c] = 0;
+                    for (int i = 0; i < nq; i++) { int c = ClOf[Find(Snaps[QSys[i]].Grp)]; QCl[i] = c; SegA[c + 1]++; }
+                    for (int c = 0; c < nc; c++) { SegA[c + 1] += SegA[c]; SegAt[c] = SegA[c]; }
+                    for (int i = 0; i < nq; i++) { int at = SegAt[QCl[i]]++; PK[at] = QKey[i]; PI[at] = QId[i]; }
+                    for (int c = 0; c < nc; c++) if (SegA[c + 1] - SegA[c] > 1) Array.Sort(PK, PI, SegA[c], SegA[c + 1] - SegA[c]);
+                    ids = PI;
+                }
+                else nc = 1;
+            }
+            if (nc == 1) { if (nq > 0) Array.Sort(QKey, QId, 0, nq); ids = QId; SegA[0] = 0; SegA[1] = nq; }   // near -> far; drawn from the far end
+            _statBlocks = nc; _statShips = OwnerGrp.Count;
+            _msSort = sw.Elapsed.TotalMilliseconds; sw.Reset(); sw.Start();
+            // far -> near. A sprite moves back past the ones that do not meet it on the screen, up to the last sprite of its own material (Window sprites at most, inside its block):
+            // the picture is the same, the runs of one material are longer, fewer draw calls
+            Grow(ref Ord, nq); int m = 0, raw = 0, win = Regroup() ? Window : 0;
+            for (int c = 0; c < nc; c++)
+            {
+                int sa = SegA[c], se = SegA[c + 1], pt = -1, m0 = m;
+                for (int k = sa; k < se; k++)
+                {
+                    int id = ids[se - 1 - (k - sa)], tk = QTok[id];
+                    if (tk != pt) { raw++; pt = tk; }
+                    int at = m, lo = win == 0 ? m : Math.Max(m0, m - win);
+                    for (int j = m - 1; j >= lo; j--)
+                    {
+                        int e = Ord[j];
+                        if (QTok[e] == tk) { at = j + 1; break; }
+                        if (RX0[e] <= RX1[id] && RX0[id] <= RX1[e] && RY0[e] <= RY1[id] && RY0[id] <= RY1[e]) break;   // they meet: the order matters, stop here
+                    }
+                    if (at < m) Array.Copy(Ord, at, Ord, at + 1, m - at);
+                    Ord[at] = id; m++;
+                }
             }
             _statRunsRaw = raw; _msOrder = sw.Elapsed.TotalMilliseconds; sw.Reset(); sw.Start();
             // the vertex / index streams in the drawing order, the runs of one material become sub-meshes of ONE mesh

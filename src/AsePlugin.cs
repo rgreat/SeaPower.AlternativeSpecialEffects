@@ -24,7 +24,7 @@ namespace AlternativeSpecialEffects
     {
         public const string PluginGuid = "com.rgreat.seapower.alternativespecialeffects";
         public const string PluginName = "Alternative Special Effects";
-        public const string PluginVersion = "1.6.1";
+        public const string PluginVersion = "1.7.0";
 
         public static readonly string BuildId = ReadBuildId();
 
@@ -40,8 +40,8 @@ namespace AlternativeSpecialEffects
         // ------------------------------------------------------------ settings
         public ConfigFile Cfg;
         internal ConfigEntry<string> _language;
-        internal ConfigEntry<bool> _gradeNoMask, _magFx;
-        internal ConfigEntry<bool> _camOffColor, _camOffUnderwater, _camOffOcclusion, _camOffBloom, _mergePs, _mergeGroup;
+        internal ConfigEntry<bool> _gradeNoMask, _magFx, _magMerge, _magSmall;
+        internal ConfigEntry<bool> _camOffColor, _camOffUnderwater, _camOffOcclusion, _camOffBloom, _mergePs, _mergeGroup, _mergeSplit, _mergeSplash; internal ConfigEntry<float> _mergeDist;
         /// <summary>A gun fix is on: the Fixes master switch and the fix itself.</summary>
         internal static bool FixOn(ConfigEntry<bool> e) { var a = Active; return a != null && a._modFixes != null && a._modFixes.Value && e != null && e.Value; }
         internal ConfigEntry<bool> _debugEntry, _modLights, _modSmoke, _modFixes, _flashLimit, _flashMissile, _fireFlicker, _flashMuzzle, _flashHit,
@@ -191,8 +191,12 @@ namespace AlternativeSpecialEffects
                 "(the game never stops it while the wreck exists). Saves resources in long missions. 0 = never, as in the game.");
             _magFx = Cfg.Bind("Effects", "MagazineEffects", true,
                 "Our 3D effects of exploding magazines (with Magazine blast by ammunition on): the effect is chosen by the blast power, a large ship explosion or the ammunition ship's explosion with its sound, instead of the game's single one. Off = the game's own effect and sound. Takes effect at once.");
+            _magMerge = Cfg.Bind("Effects", "MagazineChainMerge", true,
+                "Magazine explosions that follow each other on one ship, near the first one, within half a second of it (a chain in one section) make ONE effect instead of several: the blast powers are summed, the effect is made 0.5 s after the first explosion in the middle of them, then the watching starts again. Needs Magazine explosion effects. Off = one effect for every magazine. Takes effect at once.");
             _magSize = Cfg.Bind("Effects", "MagazineEffectSize", 1f,
                 "The size of the 3D explosion effect of an exploding magazine (with Magazine blast by ammunition on), as a multiple of the effect's own size: 1 = as it is, 0.5 = half, 2 = twice. The Debug tab can play any effect at the selected ship to choose the size by eye.");
+            _magSmall = Cfg.Bind("Effects", "MagazineSmallScale", true,
+                "The medium magazine explosion effect (the one below the large threshold, blast power 110) is scaled by the power of the blast: x0.4 for the smallest magazines (power 40 and less), up to x1 at power 110. With Alternative Damage Model 2.4+ a machine-gun magazine explodes with power about 15, and its effect comes out 40% of the size instead of full. Needs Magazine explosion effects. Off = the full-size medium effect for every magazine, as before. Takes effect at once.");
             _testEffect = Cfg.Bind("Debug", "TestEffect", "Ammo_ship_explosion_1", "Debug: the 3D effect that the button in the Debug tab plays at the centre of the selected ship (an effect class of the game or a single emitter), at the size of TestEffectSize.");
             _testSize = Cfg.Bind("Debug", "TestEffectSize", 1f, "Debug: the size of the effect that the button in the Debug tab plays, as a multiple of the effect's own size (1 = as it is). Its own setting; Magazine effect size is for the explosions of magazines.");
             _gradeNoMask = Cfg.Bind("Effects", "ColourGradingNoDepthMask", true, "The game's colour grading depends on the depth behind a pixel; smoke has no depth of its own, so it changed its colour sharply at the horizon (brown over the sea, grey over the sky). On: the same grading everywhere. Off = as in the game.");
@@ -212,15 +216,18 @@ namespace AlternativeSpecialEffects
             _camOffOcclusion = Cfg.Bind("Debug", "CamOffOcclusion", false, "Debug, for finding what changes the smoke colour at the horizon: switches this camera effect of the game off while it is on. Not saved into the game's options.");
             _camOffBloom = Cfg.Bind("Debug", "CamOffBloom", false, "Debug, for finding what changes the smoke colour at the horizon: switches this camera effect of the game off while it is on. Not saved into the game's options.");
             _mergePs = Cfg.Bind("Experimental", "HighQualityParticlesOrdering", false, "SLOW! Draws the sprites of fire columns, funnel smoke, explosions and splashes in ONE stream sorted by the distance of every sprite (not of whole particle systems), so overlapping effects always look right and stay steady when the camera turns. Costs a lot of frame time, most of all when several ships burn. Only the main camera shows them (picture in picture does not). Off by default.");
-            _mergeGroup = Cfg.Bind("Experimental", "FewerParticleDrawCalls", false, "For High Quality Particles Ordering: sprites that do not overlap on the screen are regrouped by material, so fewer draw calls are made (faster). The picture should be the same; switch it off if the order of the effects looks wrong.");
+            _mergeGroup = Cfg.Bind("Experimental", "FewerParticleDrawCalls", true, "For High Quality Particles Ordering: sprites that do not overlap on the screen are regrouped by material, so fewer draw calls are made (faster). The picture should be the same; switch it off if the order of the effects looks wrong.");
+            _mergeSplit = Cfg.Bind("Experimental", "ParticleBlocksByShip", true, "For High Quality Particles Ordering: the sprites are split into blocks, one per ship (the rest of the world is one more block); blocks whose sprites overlap on the screen are joined into one. Every block is sorted and regrouped by itself: smaller sorts, the same picture. Off = one sort of all the sprites. Takes effect at once.");
+            _mergeSplash = Cfg.Bind("Experimental", "ParticleOrderingSplashes", true, "For High Quality Particles Ordering: the water splashes (sprites that stand upright on the water or stretch along their motion) are in the sorted stream too, as part of the nearest ship's block (closer than 300 m). Effects whose shaders need extra vertex data always stay with the game. Off = only the camera-facing sprites. The large flat splash ring always stays with the game. Takes effect at once.");
+            _mergeDist = Cfg.Bind("Experimental", "ParticleOrderingDistance", 1000f, "For High Quality Particles Ordering: the distance from the camera in metres beyond which the effects of a ship (or of the world, when they have no ship) are not in the sorted stream: the game draws them itself, as without the option (far away the order of the sprites is not seen, and the merged stream gets smaller and faster). 0 = no limit. Takes effect at once.");
             _debugEntry = Cfg.Bind("General", "Debug", false, "Verbose logging and BepInEx/AlternativeSpecialEffects.trace.txt.");
             _language = Cfg.Bind("General", "Language", "",
                 "Language of the mod's texts: a code of a game language (en, ru ...); empty = the game's own language. The texts are in the files lang/<code>.ini in the mod folder - edit them to translate.");
 
             // the order of the window's fields is the table in SettingsWindow; this list is what it loads and saves
             foreach (var en in new ConfigEntryBase[] { _modLights, _modSmoke, _modFixes, _flashMuzzle, _flashHit, _flashMissile, _flashPower, _flashLimit, _dayBright, _fireFlicker, _firePower,
-                                                        _gunHits, _raftLights, _magFx, _magSize, _testEffect, _testSize, _smoke, _density, _smokeSort, _smokeCloud, _smokeKeep, _smokeDens, _densityMin, _densityEnd, _smokeMod, _smokeSev, _smokeLife, _smokeShare, _smokeGrow, _smokeFade, _bubbles, _hide3d, _hideSubs,
-                                                        _mgBurstFix, _mgSoundLoop, _hitSoundFix, _tracerPitch, _shellPath, _shellSpeed, _gradeNoMask, _debugEntry, _mergePs, _mergeGroup, _camOffColor, _camOffUnderwater, _camOffOcclusion, _camOffBloom, _language })
+                                                        _gunHits, _raftLights, _magFx, _magMerge, _magSize, _magSmall, _testEffect, _testSize, _smoke, _density, _smokeSort, _smokeCloud, _smokeKeep, _smokeDens, _densityMin, _densityEnd, _smokeMod, _smokeSev, _smokeLife, _smokeShare, _smokeGrow, _smokeFade, _bubbles, _hide3d, _hideSubs,
+                                                        _mgBurstFix, _mgSoundLoop, _hitSoundFix, _tracerPitch, _shellPath, _shellSpeed, _gradeNoMask, _debugEntry, _mergePs, _mergeGroup, _mergeSplit, _mergeSplash, _mergeDist, _camOffColor, _camOffUnderwater, _camOffOcclusion, _camOffBloom, _language })
                 Entries.Add(en);
 
             Loc.Trace = Trace; Loc.Forced = () => _language == null ? "" : _language.Value;
@@ -257,6 +264,7 @@ namespace AlternativeSpecialEffects
             if (!_patchTried) TryPatch();
             try { SettingsWindow.Tick(); } catch (Exception e) { Trace("settings tick: " + e.Message); }
             if (_debug) HitEffects.DiagTick();
+            try { MagazineFx.Tick(); } catch (Exception e) { Trace("magazine tick: " + e.Message); }
         }
 
         // ------------------------------------------------------------ modules and their settings
@@ -301,13 +309,13 @@ namespace AlternativeSpecialEffects
                 return p;
             };
             ParticleMerge.On = () => Enabled && _mergePs.Value;
-            ParticleMerge.Regroup = () => _mergeGroup.Value;
+            ParticleMerge.Regroup = () => _mergeGroup.Value; ParticleMerge.Split = () => _mergeSplit.Value; ParticleMerge.Splashes = () => _mergeSplash.Value; ParticleMerge.MaxDist = () => Math.Max(0f, _mergeDist.Value); ParticleMerge.OwnerType = () => _tObjectBase;
             FireSmoke.SortFix = () => Enabled && _smokeSort.Value; FireSmoke.AfterClouds = () => Enabled && _smokeCloud.Value; FireSmoke.KeepOnStop = () => Enabled && _modSmoke.Value && _smokeKeep.Value;
             FireSmoke.DensityFactor = () => Enabled && _modSmoke.Value ? Math.Max(0f, Math.Min(100f, _smokeDens.Value)) : 1f;
             FireSmoke.LifeFactor = () => Enabled && _modSmoke.Value ? Math.Max(1f, Math.Min(100f, _smokeLife.Value)) : 1f;
             FireSmoke.DensityOn = () => Enabled && _modSmoke.Value && _density.Value;
             HideUnseen.Trace = Trace; HideUnseen.IsEnabled = () => Enabled && _hide3d.Value; HideUnseen.HideSubs = () => _hideSubs.Value;
-            MagazineFx.Trace = Trace; MagazineFx.Log = m => { Say(m); Trace(m); }; MagazineFx.IsEnabled = () => Enabled && _magFx.Value; MagazineFx.Scale = () => Math.Max(0.01f, _magSize.Value);
+            MagazineFx.Trace = Trace; MagazineFx.Log = m => { Say(m); Trace(m); }; MagazineFx.IsEnabled = () => Enabled && _magFx.Value; MagazineFx.Scale = () => Math.Max(0.01f, _magSize.Value); MagazineFx.MergeOn = () => _magMerge.Value; MagazineFx.SmallScaleOn = () => _magSmall.Value;
             BubblesOff.Trace = Trace; BubblesOff.IsEnabled = () => Enabled && _modFixes.Value && _bubbles.Value > 0f;
             BubblesOff.Minutes = () => Math.Max(0f, _bubbles.Value);
         }

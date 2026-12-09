@@ -54,7 +54,7 @@ namespace AlternativeSpecialEffects
             D("tabs.lights", "Lights"); D("tabs.fires", "Fires and Smoke"); D("tabs.world", "Other"); D("tabs.guns", "Guns");
             D("tabs.debug", "Debug"); D("tabs.language", "Language");
             D("grp.flashes", "Flashes"); D("grp.hits", "Hit effects"); D("grp.rafts", "Life rafts"); D("grp.fireLight", "Fire light"); D("grp.smoke", "Fire and smoke"); D("grp.sinking", "Sinking");
-            D("grp.view", "3D view"); D("tabs.fixes", "Fixes"); D("grp.fixesAll", "General"); D("grp.mg", "Machine Guns"); D("grp.traj", "Gun Trajectory"); D("lbl.Guns/ModFixes", "Custom Fixes");
+            D("grp.view", "3D view"); D("tabs.fixes", "Fixes"); D("tabs.particles", "Particles"); D("grp.fixesAll", "General"); D("grp.mg", "Machine Guns"); D("grp.traj", "Gun Trajectory"); D("lbl.Guns/ModFixes", "Custom Fixes");
             D("grp.diagnostics", "Diagnostics"); D("grp.experimental", "Experimental"); D("grp.language", "Language");
             D("grp.smokeAll", "Fire and smoke"); D("lbl.Effects/ModSmoke", "Custom Fire and smoke");
             D("grp.lightsAll", "Lights"); D("lbl.Effects/ModLights", "Custom Lights and flashes");
@@ -77,6 +77,9 @@ namespace AlternativeSpecialEffects
             D("lbl.Effects/ColourGradingNoDepthMask", "Colour grading without the depth mask");
             D("lbl.Experimental/HighQualityParticlesOrdering", "High Quality Particles Ordering (SLOW!)");
             D("lbl.Experimental/FewerParticleDrawCalls", "Fewer draw calls (regroup by material)");
+            D("lbl.Experimental/ParticleOrderingSplashes", "Water splashes in the stream");
+            D("lbl.Experimental/ParticleBlocksByShip", "Particle blocks by ship");
+            D("lbl.Experimental/ParticleOrderingDistance", "Ordering distance");
             D("lbl.Debug/CamOffColor", "Off: Amplify Color (colour grading)");
             D("lbl.Debug/CamOffUnderwater", "Off: Ceto water post effect");
             D("lbl.Debug/CamOffOcclusion", "Off: Amplify Occlusion (shading)");
@@ -169,7 +172,9 @@ namespace AlternativeSpecialEffects
             foreach (var fx in MagazineFx.TestEffects) D("opt." + fx, fx);
             D("grp.magazine", "Magazine explosion"); D("grp.testfx", "Test of a 3D effect");
             D("lbl.Effects/MagazineEffects", "Magazine explosion effects");
+            D("lbl.Effects/MagazineChainMerge", "Merge chained explosions");
             D("lbl.Effects/MagazineEffectSize", "Magazine effect size"); D("unit.Effects/MagazineEffectSize", "x size of the 3D explosion");
+            D("lbl.Effects/MagazineSmallScale", "Scale small magazine blasts");
             D("lbl.Debug/TestEffect", "Effect"); D("lbl.Debug/TestEffectSize", "Size"); D("unit.Debug/TestEffectSize", "x size of the effect");
             D("lbl.Debug/PlayEffect", "Play the effect at the centre of the selected ship");
             D("opt.red", "Red"); D("opt.darkred", "Dark red"); D("opt.yellow", "Yellow"); D("opt.green", "Green"); D("opt.white", "White");

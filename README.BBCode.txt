@@ -1,4 +1,4 @@
-Version 1.6.1.
+Version 1.7.0.
 
 Special effects of the 3D picture in one mod with its own settings window: lights, fires, smoke and guns. Takes over the effects that were spread over Alternative Weapons Control, Alternative Damage Model and the rgreat Cumulative Pack.
 
@@ -21,13 +21,15 @@ Special effects of the 3D picture in one mod with its own settings window: light
 [*][b]Fire and smoke density:[/b] a multiplier of the number of emitted particles (1 = as in the game).
 [*][b]Smoke lasts longer:[/b] the smoke part of the fire animation runs slower, so the smoke thins out later (5x by default, adjustable; the flames keep the game's speed; late sprites grow and fade).
 [*][b]Wreck effect timer:[/b] the effect of a sinking wreck stops after N minutes of game time, also after a saved game is loaded.
-[*][b]Magazine explosion:[/b] the 3D explosion of an exploding magazine follows the power of the blast set by Alternative Damage Model (medium / large / the ammunition ship's explosion), with its own size setting; the Debug tab can play any explosion effect at the selected ship.
+[*][b]Magazine explosion:[/b] the 3D explosion of an exploding magazine follows the power of the blast set by Alternative Damage Model (medium / large / the ammunition ship's explosion), with a sound and its own size setting. Magazines that explode one after another in one place of a ship make one common explosion. The Debug tab can play any explosion effect at the selected ship.
+[*][b]Fireballs over smoke:[/b] explosion fireballs are always drawn above the smoke, so they do not flicker between bright and green when the view turns.
 [/olist]
 
 [h3]Guns[/h3]
 [olist]
 [*][b]More visible gun hit effects[/b] by shell size: 10 classes, each with its own effects and sizes. Applied and removed at once, no restart. Shells in flight get a shape, colour and size by the same classes.
 [*][b]Machine guns:[/b] tracers and the muzzle burst sound last for the whole burst. Gun hit sound fix.
+[*][b]Gun shells[/b] fly on the arc and at the speed of the game's own fire table, and tracers leave at the real angle of the shell (each is an option).
 [/olist]
 
 [h3]View[/h3]
@@ -36,9 +38,14 @@ Special effects of the 3D picture in one mod with its own settings window: light
 [*][b]Unobserved targets:[/b] targets of other sides that are not seen visually are not drawn in 3D, with their wakes (fading out by themselves) and sonar cables. The camera does not centre on or follow them and returns to the selected one when it becomes visible (off by default; submarines are included only with a separate option, also off).
 [/olist]
 
+[h3]Experimental[/h3]
+[olist]
+[*][b]High Quality Particles Ordering (SLOW!)[/b] (Particles tab, off by default): fire, smoke, explosions and splashes are drawn in one exact far-to-near order, so they overlap as they should. Costs CPU; it can be limited by distance and split by ship.
+[/olist]
+
 [h3]Settings and languages[/h3]
 [olist]
-[*]Settings window in the game with tabs: Lights, Fires and Smoke, World, Guns, Funnel Smoke (pages General, Engine types, Ships, Countries), Debug; search by option names. Opens from the main menu (under Mod Manager) and from the pause menu (Esc, under Options). With several Alternative mods installed there is one [b]Alternative Mods[/b] button; it opens the window of the mod used last, and the row of the mods at the top of the window switches between them. The language is one drop-down for all of them.
+[*]Settings window in the game with tabs: Lights, Fires and Smoke, Funnel Smoke (pages General, Engine types, Ships, Countries), Guns, Fixes, Particles, Other, Debug; every group of changes has a master switch, "Custom ...", at the top of its tab; search by option names. Opens from the main menu (under Mod Manager) and from the pause menu (Esc, under Options). With several Alternative mods installed there is one [b]Alternative Mods[/b] button; it opens the window of the mod used last, and the row of the mods at the top of the window switches between them. The language is one drop-down for all of them.
 [*]On the first start the values of the same options are taken from the old Alternative Weapons Control and Alternative Damage Model settings.
 [*]Localized into 9 languages (en, ru, cn, de, es, fr, ko, ja, vn). The [b]lang/<code>.ini[/b] files can be edited to translate or change texts.
 [/olist]
