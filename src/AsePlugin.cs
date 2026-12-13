@@ -132,7 +132,8 @@ namespace AlternativeSpecialEffects
             _dayCeiling = Cfg.Bind("Effects", "DayFlashCeiling", 3f, "The brightest a single flash or fire light may be in full sun (at night the ceiling is 15, in between by the sun). Lower it if the glare by day still turns pink or green.");
             _modSmoke = Cfg.Bind("Effects", "ModSmoke", true, "Master switch of everything the mod changes in the fire and smoke of ships (extra fire points, the look by the fire's strength, density, lifetime, smoke order and the rest). Off = the fire and smoke are as in the game (ships spawned before keep their fire points), and the other options of the Fires and Smoke tab are hidden.");
             _smoke = Cfg.Bind("Effects", "ExtraSmokeEmitters", true,
-                "Number of fire and smoke points by ship length instead of the game's three: under 25 m 1, under 50 m 2, under 75 m 3, from 75 m 5 " +
+                "Number of fire and smoke points by ship length (measured from the ship's hull geometry, the ini length only as the fallback) " +
+                "instead of the game's three: under 20 m 1, under 35 m 2, under 75 m 3, from 75 m 5 " +
                 "(one per section, each showing its own section's fire). Ships spawned from now on.");
             _density = Cfg.Bind("Effects", "SmokeBySeverity", true,
                 "Fire looks by the fire's strength (share of its maximum) instead of the game's stages: small, moderate from " +
@@ -368,6 +369,9 @@ namespace AlternativeSpecialEffects
 
         static void SmokeInitPostfix(object __instance) { try { FireSmoke.AfterInit(__instance); } catch (Exception e) { Trace("SmokeInit: " + e.Message); } }
         static void SmokeFireStatePostfix(object __instance) { try { FireSmoke.AfterUpdateFireState(__instance); } catch (Exception e) { Trace("SmokeFireState: " + e.Message); } }
+        /// <summary>Prefix of Compartments.updateFireEffect (the only way to CreateFireEffect): a ship queued for re-pointing
+        /// is resolved now - the game is about to read _compartmentEffectPositions for its first fire effect.</summary>
+        static void SmokeUpdateEffectPrefix(object __instance) { try { FireSmoke.BeforeUpdateEffect(__instance); } catch (Exception e) { Trace("SmokeUpdateEffect: " + e.Message); } }
         static void SmokeCreatePostfix(object __instance, object fireEffect)
         {
             if (_debug) { try { FireSmoke.DumpEffect(fireEffect); } catch { } }   // before our changes: the game's own values
@@ -410,6 +414,7 @@ namespace AlternativeSpecialEffects
                 {
                     harmony.Patch(tComp.GetMethod("Init", all), postfix: Hm("SmokeInitPostfix"));
                     harmony.Patch(tComp.GetMethod("UpdateFireState", all), postfix: Hm("SmokeFireStatePostfix"));
+                    harmony.Patch(tComp.GetMethod("updateFireEffect", all), prefix: Hm("SmokeUpdateEffectPrefix"));
                     harmony.Patch(tComp.GetMethod("CreateFireEffect", all), postfix: Hm("SmokeCreatePostfix"), transpiler: Hm("SmokeCreateTranspiler"));
                     var tFe = asm.GetType("SeaPower.Compartments+FireEffect");
                     var deact = tFe != null ? tFe.GetMethod("Deactivate", all) : null;

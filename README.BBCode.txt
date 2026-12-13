@@ -14,7 +14,7 @@ Special effects of the 3D picture in one mod with its own settings window: light
 
 [h3]Fires and smoke[/h3]
 [olist]
-[*][b]Fire and smoke points by ship length[/b] (1 / 2 / 3 / 5 instead of the game's three), each showing the fire of its own section.
+[*][b]Fire and smoke points by the ship's length[/b], measured from its 3D model (1 / 2 / 3 / 5 instead of the game's three), each showing the fire of its own section. The points sit on the ship's deck, placed by its actual hull geometry - the same deck-point algorithm as Alternative Damage Model (a shared kit file, not duplicated); ships whose hull gives no exact deck points keep the game's own ini points (the points are set as soon as the ship's hull is loaded, a moment after the spawn; the trace line marks every ship with ', deck points' or ', ini points').
 [*][b]The look of a fire by its strength:[/b] thresholds of small / moderate / severe fire and the smoke opacity are settings.
 [*][b]Funnel smoke by engine type:[/b] groups Diesel, Steam, GasTurbine, Nuclear and Combined (nuclear + oil-fired boost, smokes only above the full-ahead speed), each with its own density, lightness (black to white), thickness and duration from idle to full power, all editable; a change of the engine mode affects only the new particles. Any single ship or country can get its own multipliers (tabs Ships and Countries); [b]funnel_groups.txt[/b] forces a ship into another group.
 [*][b]Smoke order:[/b] columns of smoke of one ship overlap in the right order; smoke and clouds overlap in the right order; the smoke does not change its colour sharply at the horizon.

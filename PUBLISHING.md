@@ -1,6 +1,15 @@
 # Alternative Special Effects: build, check, publish
 
-> Preparing a release (version, change lists, README, translations, build, commit rules)? Read the Sea Power project doc `claude/release-howto.md` first (also: `claude/steam-workshop.md` for the Workshop ids and how to check what is published).
+> Preparing a release (version, change lists, README, translations, build, commit rules)? Read the Sea Power project doc `release-howto.md` first (also: `steam-workshop.md` for the Workshop ids and how to check what is published).
+
+## Steam Workshop
+
+- Item **Alternative Special Effects**, Workshop id **3830126748**:
+  https://steamcommunity.com/sharedfiles/filedetails/?id=3830126748 (part of the "Alternatives" collection, 3830363828).
+- Published: version **1.7.0** (updated 2026-12-12 15:05 UTC, content 965 705 bytes). The owner's
+  release of 2026-12-12 - the hub and Workshop versions now match.
+- Check what is published by downloading the item with caches forcibly disabled (the rule and the
+  mechanics: `steam-workshop.md`).
 
 ## Layout
 ```

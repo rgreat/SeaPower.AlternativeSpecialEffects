@@ -11,11 +11,37 @@ namespace AlternativeSpecialEffects
 {
     /// <summary>
     /// [Effects] ExtraSmokeEmitters: the number of fire / smoke points by ship length instead of the game's three:
-    /// under 25 m 1 (the whole ship), under 50 m 2 (sections 0-2 and 3-4), under 75 m the game's three, from 75 m five (below).
+    /// under 20 m 1 (the whole ship), under 35 m 2 (sections 0-2 and 3-4), under 75 m three (sections 0+1, 2, 3+4), from 75 m five (below).
+    /// The length is measured from the ship's own 3D model, the extreme points of its meshes in the compartments' frame:
+    /// first the coll_hull* hull colliders (the deck-point core's own hull measure) - the renderers' measure alone came
+    /// out far too small on some ships (the Sverdlov: 9.2 m for a 210 m cruiser, one smoke column instead of five: only
+    /// a few enabled renderers were measured), then the enabled renderers (the same two passes as the shared deck-point
+    /// core's model length), which decide only when the colliders cover far less than they do (a partial collider mesh
+    /// in a mod) and serve when a ship has no colliders (the ini Length is often not the model's either: Komar 38.6 m
+    /// for a 25 m boat, Pegasus 34 m for 40 m, Don and Luda 20-25% short). The ini length is only the fallback when
+    /// nothing is measured, and a ship with neither keeps the game's own rules; ships with no length in their ini are
+    /// re-pointed too now.
     /// The game (Compartments): _firesCount = 3 effect points from the ship's ini, [Compartments] Compartment1..3FirePosition -
     /// the middle of the ship and the points between the two end sections at each end; UpdateFireState gives each point the worst
     /// fire of its sections (0+1, 2, 3+4), so one end point smokes for two sections at once. Every effect array, the fire decals
     /// and updateFireEffect / UpdateFireDecals go by _firesCount and _obp._compartmentEffectPositions.
+    /// The game groups the sections onto its three points by displacement (under 159 t the whole ship, 159..900 t two groups,
+    /// 900 t and up three), so a 159..900 t ship lights at most two of its three points - the Sleipner class (69.3 m, 800 t)
+    /// showed two columns with all five sections burning. Here every re-pointed ship (1, 2, 3, 5 points) gets the fixed grouping
+    /// instead: three points = sections 0+1, 2, 3+4 whatever the displacement - three honest columns.
+    /// A ship whose length cannot be determined (nothing measurable in its model and no length in its ini, obp._length <= 0) keeps the game's own rules: no re-pointing, no marking.
+    /// Where the points sit: on the ship's DECK, from its actual hull geometry - the shared deck-point core of Alternative
+    /// Damage Model (Rgreat.Hub.DeckPoints, the file DeckPoints.cs of the AlternativeBase canon; the algorithm is not duplicated).
+    /// Each fire point is on the centreline at the deck's own height, at the mean z of its section group (the same groups the
+    /// game's UpdateFireState and the fixed grouping use: three points = sections 0+1 / 2 / 3+4, two = 0+1+2 / 3+4); the z comes
+    /// from the hull's coll_hull* meshes (the 10 deck points, one port / starboard pair per section), converted from the
+    /// compartments' frame to the fire effects' parent (the ship's root - updateFireEffect parents them there, localPosition =
+    /// _compartmentEffectPositions[i], raw Unity units, 1 unit = 67.2 m). A ship whose hull gives no exact deck points (no
+    /// coll_hull* collider, unreadable meshes, ...) falls back to the game's own ini points (the old rules) - nothing is guessed.
+    /// The re-pointing is deferred: at Compartments.Init the ship is only queued (the game wires Vessel._compartments, which
+    /// the shared core reads, only after the Compartments constructor returns - asking in Init gave no deck points for any
+    /// ship, 1.7.2); the queued ships are re-pointed on their ticks (deck points) and, at the latest, in the prefix of
+    /// updateFireEffect - before the game reads the positions for the first fire effect (the ini fallback).
     /// Here, for five points: after Compartments.Init the points become five - one per section - and
     /// _firesCount 5 (the arrays made again, empty); after UpdateFireState each point gets its own section's fire.
     /// The five points: the middle point is section 2; the end points lie 1.5 sections from it, so sections 1 and 3 are 2/3 of
@@ -39,12 +65,15 @@ namespace AlternativeSpecialEffects
         public static Func<bool> Verbose = () => false;
 
         static bool _ok;
-        static FieldInfo _firesCount, _compCount, _currentFires, _fireDecal, _small, _moderate, _severe, _obp, _positions, _sys, _length;
+        static FieldInfo _firesCount, _compCount, _currentFires, _fireDecal, _small, _moderate, _severe, _obp, _positions, _sys, _length, _baseObj, _compT;
         static PropertyInfo _fireState;
         static MethodInfo _updateState, _updateEffect;
 
         sealed class Mark { }
-        static readonly ConditionalWeakTable<object, Mark> Five = new ConditionalWeakTable<object, Mark>();   // ships with five points
+        static readonly ConditionalWeakTable<object, Mark> Five = new ConditionalWeakTable<object, Mark>();   // ships ASE re-pointed (1, 2, 3 or 5 points)
+
+        /// <summary>Whether AfterInit re-pointed this ship's fire / smoke points.</summary>
+        static bool Managed(object comp) { Mark m; return comp != null && Five.TryGetValue(comp, out m); }
 
         public static bool Init(Assembly asm)
         {
@@ -59,6 +88,8 @@ namespace AlternativeSpecialEffects
                 _currentFires = t.GetField("_currentFires", all); _fireDecal = t.GetField("_fireDecal", all);
                 _small = t.GetField("_smallFireEffects", all); _moderate = t.GetField("_moderateFireEffects", all); _severe = t.GetField("_severeFireEffects", all);
                 _obp = t.GetField("_obp", all); _sys = t.GetField("_systemCompartments", all);
+                _baseObj = t.GetField("_baseObject", all);
+                _compT = t.GetField("_compartmentsTransform", all);   // the frame the model length is measured in; null only breaks the measurement (the ini length stays)
                 _positions = tObp == null ? null : tObp.GetField("_compartmentEffectPositions", all);
                 _length = tObp == null ? null : tObp.GetField("_length", all);
                 _fireState = tSc == null ? null : tSc.GetProperty("FireState", all);
@@ -66,6 +97,13 @@ namespace AlternativeSpecialEffects
                 _updateEffect = t.GetMethod("updateFireEffect", all, null, Type.EmptyTypes, null);
                 _ok = _firesCount != null && _compCount != null && _currentFires != null && _fireDecal != null && _small != null && _moderate != null &&
                       _severe != null && _obp != null && _positions != null && _sys != null && _fireState != null;
+                // the shared deck-point core (fire points on the deck): its failure is not fatal - the ships keep the game's own points
+                if (_ok)
+                {
+                    Rgreat.Hub.DeckPoints.Trace = Trace;
+                    Rgreat.Hub.DeckPoints.Warn = Trace;
+                    if (!Rgreat.Hub.DeckPoints.Init(asm)) Trace("FireSmoke: the shared deck-point core did not start; the ships keep the game's own fire points.");
+                }
             }
             catch (Exception e) { Trace("FireSmoke.Init: " + e.Message); _ok = false; }
             return _ok;
@@ -82,10 +120,194 @@ namespace AlternativeSpecialEffects
             catch { return 0f; }
         }
 
-        /// <summary>Fire / smoke points by ship length: under 25 m 1, under 50 m 2, under 75 m 3 (the game's own), from 75 m 5.</summary>
-        public static int CountFor(float length) { return length < 25f ? 1 : length < 50f ? 2 : length < 75f ? 3 : 5; }
+        /// <summary>Fire / smoke points by ship length: under 20 m 1, under 35 m 2, under 75 m 3 (sections 0+1, 2, 3+4), from 75 m 5.</summary>
+        public static int CountFor(float length) { return length < 20f ? 1 : length < 35f ? 2 : length < 75f ? 3 : 5; }
 
-        /// <summary>Postfix of Compartments.Init.</summary>
+        const float UnityToMetre = 67.200066f;   // the game's UNITY_TO_METER (world units are not metres: 1 unit = 67.2 m), as in the shared deck-point core
+
+        /// <summary>How far the hull colliders may sit from the renderers' measure before the shorter side wins, the
+        /// shared core's own figures (ColliderLengthOk: MinCover 0.85, MaxOver 1.3 - "a broken or partial collider mesh
+        /// in a mod"; a collider longer than the renderers cannot be partial - the renderers missed the hull).</summary>
+        const float HullUnderModel = 0.85f, HullOverModel = 1.30f;
+
+        /// <summary>
+        /// The ship's length from its own hull colliders (the coll_hull* meshes the game keys in
+        /// ObjectBaseParameters._meshCollidersNames - the same pieces the game's damage sections and the deck-point core
+        /// use): the extreme points of the meshes' bounds in the compartments' frame (Compartments._compartmentsTransform
+        /// - the frame the game's own sections use), scaled by the transform and converted from world units to metres.
+        /// NaN when the ship has no hull colliders in the core (PointsOf returns them), no compartments transform, or the
+        /// number is absurd. This is the primary measure: the renderers' bounds (ModelLengthM) cover only the renderers
+        /// that happen to be ENABLED at the moment of the measure - on some ships that is a small part of the hull (the
+        /// Sverdlov: 9.2 m of 210, one smoke column instead of five; the Kresta I: 92.9 m of 151; the Krivak I: 81.6 m
+        /// of 121), while the collider spans the whole hull on every ship checked.
+        /// </summary>
+        static float HullLengthM(object comp)
+        {
+            try
+            {
+                if (_baseObj == null) return float.NaN;
+                var unit = _baseObj.GetValue(comp) as Component;
+                if (unit == null) return float.NaN;
+                var sp = Rgreat.Hub.DeckPoints.PointsOf(unit);
+                if (sp == null || sp.Hull == null || sp.Hull.Count == 0 || sp.ShipT == null) return float.NaN;
+                Matrix4x4 worldToShip = sp.ShipT.worldToLocalMatrix;
+                float zMin = float.PositiveInfinity, zMax = float.NegativeInfinity; int n = 0;
+                foreach (var mc in sp.Hull)
+                {
+                    if (mc == null) continue;
+                    Mesh mesh = Rgreat.Hub.DeckPoints.SharedMesh(mc);   // the bounds, not the vertices: an unreadable mesh is fine here
+                    if (mesh == null) continue;
+                    Matrix4x4 m = worldToShip * mc.transform.localToWorldMatrix;
+                    Bounds mb = mesh.bounds;
+                    for (int ix = -1; ix <= 1; ix += 2)
+                        for (int iy = -1; iy <= 1; iy += 2)
+                            for (int iz = -1; iz <= 1; iz += 2)
+                            {
+                                float z = m.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3(ix, iy, iz))).z;
+                                zMin = Mathf.Min(zMin, z); zMax = Mathf.Max(zMax, z);
+                            }
+                    n++;
+                }
+                if (n > 0 && zMax > zMin)
+                {
+                    float metres = (zMax - zMin) * Mathf.Abs(sp.ShipT.lossyScale.z) * UnityToMetre;
+                    return metres > 2f && metres < 1200f ? metres : float.NaN;   // sanity: no speck- or jetty-sized "ships"
+                }
+            }
+            catch (Exception e) { Trace("FireSmoke hull length: " + e.Message); }
+            return float.NaN;
+        }
+
+        /// <summary>
+        /// The ship's length by its renderers: the extreme points of their meshes in the compartments' frame
+        /// (Compartments._compartmentsTransform - the frame the game's own sections and the deck-point core use), scaled by
+        /// the transform and converted from world units to metres. Two passes, as the shared core's ModelLength: first the
+        /// hull parts ("hull" in a name of the renderer or a parent below the ship's root), then every enabled mesh renderer;
+        /// the bounds' corners are transformed, no mesh data is read (an unreadable mesh is fine here). NaN when nothing
+        /// measurable is found (no compartments transform, no renderers with a mesh) or the number is absurd.
+        /// The fallback and the arbiter of HullLengthM: on its own it can cover only part of the ship (only the renderers
+        /// enabled at the moment are measured), so it is used alone only when the ship has no hull colliders, and it wins
+        /// over the colliders only when the colliders cover far less than it does (a partial collider mesh in a mod).
+        /// </summary>
+        static float ModelLengthM(object comp)
+        {
+            try
+            {
+                if (_baseObj == null || _compT == null) return float.NaN;
+                var unit = _baseObj.GetValue(comp) as Component;
+                Transform shipT = _compT.GetValue(comp) as Transform;
+                if (unit == null || shipT == null) return float.NaN;
+                GameObject go = unit.gameObject;
+                Matrix4x4 worldToShip = shipT.worldToLocalMatrix;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    float zMin = float.PositiveInfinity, zMax = float.NegativeInfinity; int n = 0;
+                    foreach (var r in go.GetComponentsInChildren<Renderer>(false))
+                    {
+                        if (r == null || !r.enabled || !(r is MeshRenderer || r is SkinnedMeshRenderer)
+                            || Rgreat.Hub.DeckPoints.OverlayObjects.Contains(r.gameObject)) continue;
+                        if (pass == 0 && !Rgreat.Hub.DeckPoints.IsHullPart(r, go)) continue;
+                        Mesh mesh;
+                        var sk = r as SkinnedMeshRenderer;
+                        if (sk != null) mesh = sk.sharedMesh;
+                        else { var mf = r.GetComponent<MeshFilter>(); mesh = mf != null ? mf.sharedMesh : null; }
+                        if (mesh == null) continue;
+                        Matrix4x4 m = worldToShip * r.transform.localToWorldMatrix;
+                        Bounds mb = mesh.bounds;
+                        for (int ix = -1; ix <= 1; ix += 2)
+                            for (int iy = -1; iy <= 1; iy += 2)
+                                for (int iz = -1; iz <= 1; iz += 2)
+                                {
+                                    float z = m.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3(ix, iy, iz))).z;
+                                    zMin = Mathf.Min(zMin, z); zMax = Mathf.Max(zMax, z);
+                                }
+                        n++;
+                    }
+                    if (n > 0 && zMax > zMin)
+                    {
+                        float metres = (zMax - zMin) * Mathf.Abs(shipT.lossyScale.z) * UnityToMetre;
+                        return metres > 2f && metres < 1200f ? metres : float.NaN;   // sanity: no speck- or jetty-sized "ships"
+                    }
+                }
+            }
+            catch (Exception e) { Trace("FireSmoke model length: " + e.Message); }
+            return float.NaN;
+        }
+
+        /// <summary>
+        /// The fire positions from the ship's deck (the shared core, Rgreat.Hub.DeckPoints): one point per fire group, on the
+        /// centreline at the deck's own height, the z the mean of its group's section centres (the game's sections run 0 fore .. 4
+        /// aft; the kit's 10 points run z ascending, so pair 4-s is section s). The points are found in the compartments' local
+        /// space and converted to the fire effects' parent (the ship's root transform). null when the core has no exact deck
+        /// points for this ship - the caller falls back to the game's own ini points.
+        /// </summary>
+        static Vector3[] DeckFirePositions(object comp, int target)
+        {
+            try
+            {
+                if (_baseObj == null) return null;
+                object unit = _baseObj.GetValue(comp);
+                if (unit == null) return null;
+                var sp = Rgreat.Hub.DeckPoints.PointsOf(unit);
+                if (sp == null || !sp.Exact || sp.Points == null || sp.Points.Length != 10 || sp.ShipT == null) return null;
+                Transform root = (unit as Component).transform;
+                if (root == null) return null;
+                var z = new float[5]; var y = new float[5];
+                for (int s = 0; s < 5; s++)
+                {
+                    Vector3 p = sp.Points[2 * (4 - s)], st = sp.Points[2 * (4 - s) + 1];
+                    z[s] = p.z;
+                    y[s] = (p.y + st.y) * 0.5f;   // the deck's own height at that z (the corners' mean)
+                }
+                if (!(z[0] > z[4])) return null;   // degenerate hull: no spread along it
+                // the fire groups - the same the game's UpdateFireState and the fixed grouping use (the game's sections: 0 fore .. 4 aft)
+                int[][] groups = target == 5 ? new[] { new[] { 0 }, new[] { 1 }, new[] { 2 }, new[] { 3 }, new[] { 4 } }
+                               : target == 3 ? new[] { new[] { 0, 1 }, new[] { 2 }, new[] { 3, 4 } }
+                               : target == 2 ? new[] { new[] { 0, 1, 2 }, new[] { 3, 4 } }
+                               : new[] { new[] { 0, 1, 2, 3, 4 } };
+                var list = new List<Vector3>(groups.Length);
+                foreach (var g in groups)
+                {
+                    float zc = 0f; foreach (int s in g) zc += z[s]; zc /= g.Length;
+                    Vector3 local = new Vector3(0f, DeckHeightAt(z, y, zc), zc);   // the centreline, at the deck
+                    list.Add(root.InverseTransformPoint(sp.ShipT.TransformPoint(local)));
+                }
+                return list.ToArray();
+            }
+            catch (Exception e) { Trace("FireSmoke deck points: " + e.Message); return null; }
+        }
+
+        /// <summary>The deck height (y) at z: linear interpolation over the sections' (z, y) - z runs fore (s=0) to aft (s=4),
+        /// so descending - clamped to the ends' heights beyond them.</summary>
+        static float DeckHeightAt(float[] z, float[] y, float zc)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                float a = z[i], b = z[i + 1];
+                if ((zc <= a && zc >= b) || (zc >= a && zc <= b))
+                {
+                    float k = Math.Abs(b - a) < 1e-6f ? 0f : (zc - a) / (b - a);
+                    return y[i] + (y[i + 1] - y[i]) * k;
+                }
+            }
+            return Math.Abs(zc - z[0]) < Math.Abs(zc - z[4]) ? y[0] : y[4];   // beyond the ends: the nearer end's height
+        }
+
+        /// <summary>A ship queued for re-pointing (the ini data captured at its Compartments.Init; not resolved yet).
+        /// Len 0: the length is not decided yet - it is measured from the ship's model at the first resolve attempt
+        /// (the compartments transform is only guaranteed to be wired by then), the ini length (Ini) is the fallback.
+        /// How names the winning source ("hull" / "model" / "ini", for the trace); Alt is the losing measurement when
+        /// the hull colliders and the renderers disagreed beyond HullUnderModel..HullOverModel - shown in the trace.</summary>
+        sealed class Pend { public object Obp; public float Ini; public float Len; public int Target; public string How; public float Alt; }
+        static readonly ConditionalWeakTable<object, Pend> Pending = new ConditionalWeakTable<object, Pend>();
+
+        /// <summary>Postfix of Compartments.Init: the ship is only QUEUED for re-pointing, nothing is changed yet. The deck
+        /// points are not asked here: the game wires Vessel._compartments (the property the shared core reads) only after the
+        /// Compartments constructor returns - during Init the core cannot even see the ship, and in 1.7.2 every ship silently
+        /// got no deck points (the owner: "с виду дым не связан с точками палубы"; the traces had no ", deck points" line at
+        /// all). The length is not measured here either: the model needs the compartments transform, which is only guaranteed
+        /// to be wired by the ship's first resolve attempt (its ticks). The queued ships are resolved there (deck points) and,
+        /// at the latest, before the game reads the positions for the first fire effect or decal (the ini fallback).</summary>
         public static void AfterInit(object comp)
         {
             if (!_ok || comp == null || !IsEnabled()) return;
@@ -94,34 +316,89 @@ namespace AlternativeSpecialEffects
                 if ((int)_firesCount.GetValue(comp) != 3 || (int)_compCount.GetValue(comp) != 5) return;
                 var obp = _obp.GetValue(comp);
                 if (obp == null) return;
-                float len = Length(obp);
-                int target = CountFor(len);
-                if (target == 3) return;   // the game's own three
-                var pos = _positions.GetValue(obp) as Vector3[];
-                if (pos == null) return;
-                if (pos.Length == 3)
+                Pending.Remove(comp); Pending.Add(comp, new Pend { Obp = obp, Ini = Length(obp), Len = 0f, Target = 0 });
+                // ships with no length in the ini are queued too now: their length can still come from the model
+            }
+            catch (Exception e) { Trace("FireSmoke.AfterInit: " + e.Message); }
+        }
+
+        /// <summary>The queued re-pointing of a ship (null when it is not queued or already resolved).</summary>
+        static Pend Queued(object comp) { Pend p; return comp != null && Pending.TryGetValue(comp, out p) ? p : null; }
+
+        /// <summary>
+        /// The re-pointing of a queued ship, once: from the ship's deck (the shared core) when its hull has exact deck
+        /// points, otherwise from the game's own ini points (the owner's fallback). The game reads the positions only when a
+        /// fire shows (CreateFireEffect, from updateFireEffect) and for the fire decals (a moderate / severe fire only, after
+        /// its own decal delay - so always after an effect has shown): until then the ini points work untouched, and between
+        /// the queueing and the resolution nothing of the ship's fire state is changed.
+        /// </summary>
+        /// <param name="fallback">false: only the deck points count - a ship without them stays queued and is tried again on
+        /// the next tick. true: the ini fallback is applied when the hull has no exact deck points (the last responsible
+        /// moment, before the game reads the positions).</param>
+        static bool Resolve(object comp, Pend p, bool fallback)
+        {
+            try
+            {
+                if (!IsEnabled()) { Pending.Remove(comp); return false; }   // the feature was switched off after the queueing: the game's own rules
+                if (p.Len <= 0f)   // the length is not decided yet: the ship's own 3D model first, the ini length as the fallback
                 {
-                    Vector3 fore = pos[0], mid = pos[1], aft = pos[2];
-                    if (fore == Vector3.zero && mid == Vector3.zero && aft == Vector3.zero) return;   // no points in the ini
-                    float lim = 0.45f * len;
-                    Func<Vector3, float, Vector3> along = (end, f) =>
+                    float hull = HullLengthM(comp);      // the coll_hull* meshes: the whole hull, on every ship checked
+                    float model = ModelLengthM(comp);    // the enabled renderers: the fallback source and the arbiter
+                    string how; float alt = 0f;
+                    if (hull > 0f && model > 0f && hull < HullUnderModel * model)
+                    { how = "model"; alt = hull; }   // the colliders cover far less than the renderers: a partial collider mesh (a mod) - the renderers win
+                    else if (hull > 0f)
                     {
-                        float z = mid.z + (end.z - mid.z) * f;
-                        z = Mathf.Clamp(z, mid.z - lim, mid.z + lim);
-                        // height and side: between the middle and the end point for 2/3, as the end point beyond it
-                        float k = Math.Min(1f, f);
-                        return new Vector3(mid.x + (end.x - mid.x) * k, mid.y + (end.y - mid.y) * k, z);
-                    };
-                    if (target == 5) pos = new[] { along(fore, 4f / 3f), along(fore, 2f / 3f), mid, along(aft, 2f / 3f), along(aft, 4f / 3f) };
-                    else if (target == 2) pos = new[] { fore, aft };
-                    else pos = new[] { mid };
-                    _positions.SetValue(obp, pos);
+                        how = "hull";
+                        if (model > 0f && hull > HullOverModel * model) alt = model;   // the renderers measured only a part of the ship (the Sverdlov: 9.2 of 210 m)
+                    }
+                    else if (model > 0f) how = "model";
+                    else if (p.Ini > 0f) how = "ini";
+                    else { Pending.Remove(comp); return false; }   // nothing measurable in the model and no length in the ini: the game's own rules
+                    p.Len = how == "hull" ? hull : how == "model" ? model : p.Ini;
+                    p.How = how; p.Alt = alt;
+                    p.Target = CountFor(p.Len);
                 }
-                if (pos.Length != target) return;
+                var pos = _positions.GetValue(p.Obp) as Vector3[];
+                bool deck = false;
+                Vector3[] d = DeckFirePositions(comp, p.Target);
+                if (d != null)
+                {
+                    // the hull's own geometry: the fire points on the deck, spread by the actual hull
+                    pos = d; deck = true;
+                    _positions.SetValue(p.Obp, pos);
+                }
+                else
+                {
+                    if (!fallback) return false;   // not the last moment yet: try again on the next tick
+                    // the deck points have nothing for this ship: fallback - the game's own ini points (the old rules)
+                    if (pos == null) return false;
+                    if (pos.Length == 3)
+                    {
+                        Vector3 fore = pos[0], mid = pos[1], aft = pos[2];
+                        if (fore == Vector3.zero && mid == Vector3.zero && aft == Vector3.zero) return false;   // no points in the ini
+                        float lim = 0.45f * p.Len;
+                        Func<Vector3, float, Vector3> along = (end, f) =>
+                        {
+                            float z = mid.z + (end.z - mid.z) * f;
+                            z = Mathf.Clamp(z, mid.z - lim, mid.z + lim);
+                            // height and side: between the middle and the end point for 2/3, as the end point beyond it
+                            float k = Math.Min(1f, f);
+                            return new Vector3(mid.x + (end.x - mid.x) * k, mid.y + (end.y - mid.y) * k, z);
+                        };
+                        if (p.Target == 5) pos = new[] { along(fore, 4f / 3f), along(fore, 2f / 3f), mid, along(aft, 2f / 3f), along(aft, 4f / 3f) };
+                        else if (p.Target == 2) pos = new[] { fore, aft };
+                        else if (p.Target == 1) pos = new[] { mid };   // three: the ini's own three points stay as they are
+                        _positions.SetValue(p.Obp, pos);
+                    }
+                    else return false;   // the game's own layout (2 points or other): its rules
+                }
+                Pending.Remove(comp);
+                if (pos.Length != p.Target) return false;
                 // the effect arrays for the new number of points (none made yet: they are made when a fire first shows);
                 // two points: three slots - the game's UpdateFireState writes a third one for a heavier ship
-                int size = Math.Max(target, 3);
-                if (target == 1) size = 1;
+                int size = Math.Max(p.Target, 3);
+                if (p.Target == 1) size = 1;
                 foreach (var f in new[] { _currentFires, _fireDecal, _small, _moderate, _severe })
                 {
                     var old = f.GetValue(comp) as Array;
@@ -130,12 +407,27 @@ namespace AlternativeSpecialEffects
                     if (old != null) Array.Copy(old, arr, Math.Min(old.Length, size));
                     f.SetValue(comp, arr);
                 }
-                _firesCount.SetValue(comp, target);
+                _firesCount.SetValue(comp, p.Target);
                 Five.Remove(comp); Five.Add(comp, new Mark());
-                Trace("fire smoke: " + target + " points (" + len.ToString("0") + " m)");
+                string lenTxt = p.How == "ini"
+                    ? p.Len.ToString("0.#") + " m ini"
+                    : p.Len.ToString("0.#") + " m " + p.How
+                      + (p.Alt > 0f ? (p.How == "hull" ? " vs renderers " : " vs collider ") + p.Alt.ToString("0.#") + " m" : "")
+                      + (p.Ini > 0f && Mathf.Abs(p.Ini - p.Len) >= 0.5f ? ", ini " + p.Ini.ToString("0.#") + " m" : "");
+                Trace("fire smoke: " + p.Target + " points (" + lenTxt + ")" + (deck ? ", deck points" : ", ini points"));
+                return true;
             }
-            catch (Exception e) { Trace("FireSmoke.AfterInit: " + e.Message); }
+            catch (Exception e) { Trace("FireSmoke.Resolve: " + e.Message); Pending.Remove(comp); return false; }
         }
+
+        /// <summary>The ships' ticks (from FireSmoke.Tick, once a second): the queued ships that already have exact deck
+        /// points are re-pointed at once - a hull that never gives them (no coll_hull* collider, ...) stays queued until its
+        /// first fire, then the ini fallback resolves it (BeforeUpdateEffect).</summary>
+        static void ResolveDeck(object comp) { var p = Queued(comp); if (p != null) Resolve(comp, p, false); }
+
+        /// <summary>Prefix of Compartments.updateFireEffect (the only way to CreateFireEffect): a queued ship is resolved
+        /// NOW, from the deck when possible, else from the ini points - the game is about to read the positions.</summary>
+        public static void BeforeUpdateEffect(object comp) { var p = Queued(comp); if (p != null) Resolve(comp, p, true); }
 
         // ------------------------------------------------------------ smoke at once (the game: only every FireCheckTime, 10 s)
 
@@ -156,6 +448,7 @@ namespace AlternativeSpecialEffects
             w.Next = now + 1f;
             try
             {
+                ResolveDeck(comp);   // queued ships: re-pointed from the deck as soon as the hull gives its exact points
                 var sys = _sys.GetValue(comp) as Array;
                 if (sys == null) return;
                 bool changed = false;
@@ -762,12 +1055,17 @@ namespace AlternativeSpecialEffects
             return true;
         }
 
-        /// <summary>The sections a fire point shows: five points - its own; the game's points - as its UpdateFireState groups them.</summary>
-        static void Sections(int count, float disp, int p, int n, out int from, out int to)
+        /// <summary>
+        /// The sections a fire point shows. Five points - its own; ASE's one / two - the whole ship / sections 0-2 and 3-4;
+        /// ASE's three - sections 0+1, 2, 3+4 whatever the displacement (the game would group them by displacement and light
+        /// only two of the three points on a 159..900 t ship). Ships that were not re-pointed keep the game's grouping.
+        /// </summary>
+        static void Sections(int count, bool ase, float disp, int p, int n, out int from, out int to)
         {
             if (count == 5) { from = p; to = p; }
             else if (count == 1) { from = 0; to = n - 1; }
             else if (count == 2) { if (p == 0) { from = 0; to = 2; } else { from = 3; to = 4; } }
+            else if (ase) { if (p == 0) { from = 0; to = 1; } else if (p == 1) { from = 2; to = 2; } else { from = 3; to = 4; } }
             else if (disp < 159f) { from = 0; to = n - 1; }
             else if (disp < 900f) { if (p == 0) { from = 0; to = 2; } else { from = 3; to = 4; } }
             else if (p == 0) { from = 0; to = 1; } else if (p == 1) { from = 2; to = 2; } else { from = 3; to = 4; }
@@ -801,7 +1099,7 @@ namespace AlternativeSpecialEffects
             for (int p = 0; p < count && p < fires.Length; p++)
             {
                 if (Convert.ToInt32(fires.GetValue(p)) == 0) continue;
-                int from, to; Sections(count, disp, p, sys.Length, out from, out to);
+                int from, to; Sections(count, Managed(comp), disp, p, sys.Length, out from, out to);
                 float f = Strength(sys, from, to);
                 int stage = f >= SevereFrom ? 3 : f >= ModerateFrom ? 2 : 1;
                 fires.SetValue(Enum.ToObject(tFire, stage), p);
@@ -826,7 +1124,7 @@ namespace AlternativeSpecialEffects
                 if (Convert.ToInt32(fires.GetValue(p)) != 1) continue;
                 var fe = small.GetValue(p);
                 if (fe == null) continue;
-                int from, to; Sections(count, disp, p, sys.Length, out from, out to);
+                int from, to; Sections(count, Managed(comp), disp, p, sys.Length, out from, out to);
                 float t = ModerateFrom > 0f ? Mathf.Clamp01(Strength(sys, from, to) / ModerateFrom) : 1f;
                 Apply(LookOf(fe), Mathf.Lerp(Mathf.Clamp01(StartOpacity), Mathf.Clamp01(EndOpacity), t));
             }
@@ -850,7 +1148,7 @@ namespace AlternativeSpecialEffects
                 {
                     int look = Convert.ToInt32(fires.GetValue(p));
                     if (look == 0) continue;
-                    int from, to; Sections(count, disp, p, sys.Length, out from, out to);
+                    int from, to; Sections(count, Managed(comp), disp, p, sys.Length, out from, out to);
                     var sb = new System.Text.StringBuilder();
                     sb.Append("smoke probe p").Append(p).Append(" f=").Append((Strength(sys, from, to) * 100f).ToString("0.0", CultureInfo.InvariantCulture)).Append('%');
                     sb.Append(" game=");
@@ -1501,7 +1799,8 @@ namespace AlternativeSpecialEffects
             try { var p = o == null ? null : o.GetType().GetProperty(name); return p == null ? "?" : p.GetValue(o, null); } catch { return "?"; }
         }
 
-        /// <summary>Postfix of Compartments.UpdateFireState: each of the five points shows its own section's fire.</summary>
+        /// <summary>Postfix of Compartments.UpdateFireState: each point shows the fire of its own sections (see Sections),
+        /// not the game's grouping by displacement.</summary>
         public static void AfterUpdateFireState(object comp)
         {
             if (!_ok || comp == null) return;
@@ -1520,10 +1819,10 @@ namespace AlternativeSpecialEffects
                             var sc = sys.GetValue(i);
                             if (sc != null) fires.SetValue(_fireState.GetValue(sc, null), i);
                         }
-                    else if (count == 1 || count == 2)
+                    else if (count == 1 || count == 2 || count == 3)   // three: sections 0+1, 2, 3+4 whatever the displacement
                         for (int p = 0; p < count && p < fires.Length; p++)
                         {
-                            int from, to; Sections(count, 1000f, p, sys.Length, out from, out to);
+                            int from, to; Sections(count, true, 1000f, p, sys.Length, out from, out to);
                             int worst = 0;
                             for (int i = from; i <= to && i < sys.Length; i++)
                             {

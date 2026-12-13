@@ -1,7 +1,7 @@
 Version 1.7.0
-- Exploding magazines get 3D explosions by the blast power (with Alternative Damage Model), with sound, a size setting and merging of chained explosions into one effect.
-- One-click master switches for the groups of changes (lights, fire and smoke, funnel smoke, gun hits, fixes); new Fixes tab.
-- Fixed: explosion fireballs are drawn above the smoke, no more flicker between bright and green when the view turns.
-- Fixed: a bright flash by day could turn the picture pink or green.
-- Gun shells fly on the arc and at the speed of the game's fire table, tracers at the real angle (options).
-- Experimental: High Quality Particles Ordering (SLOW!) draws fire, smoke and explosions in one exact far-to-near order.
+- Fixed: some ships got too few fire / smoke columns - the length now comes from the hull colliders (the Sverdlov: five smoke columns instead of one).
+- The length is measured from the ship's own 3D model (the ini Length often lies); tiers: under 20 m 1, under 35 m 2, under 75 m 3, from 75 m 5.
+- Fixed: the deck points were never applied (the game wires Compartments after the constructor); re-pointing is deferred to the ship's first ticks.
+- Fire and smoke points sit on the deck by the hull geometry (the shared DeckPoints kit, as in ADM); ships without exact deck points keep the ini points; the trace marks both.
+- Fixed: ships with no ini fire points (Type 037 Hainan) stood all fire in one spot - points spread by the tier; two-point ships with both points near the middle (Osa) get bow / stern thirds.
+- Exploding magazines get 3D explosions (with ADM); one-click master switches; shells fly on the arc and speed of the game's fire table (options).

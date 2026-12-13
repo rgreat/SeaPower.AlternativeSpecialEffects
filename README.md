@@ -12,7 +12,7 @@ A Sea Power mod (BepInEx + RATS Keel or Anchor Chain) that collects the special 
 - Fire light on ships: brighter and flickering by the strength of the fire. Flashes and fire light are dimmed by day; one light has a brightness ceiling and all the lights near the camera (flashes, fire light, the game's own) share a total limit, so the glare does not turn pink or green.
 
 **Fires and sinking**
-- Fire and smoke points by ship length (1 / 2 / 3 / 5 instead of the game's three), each showing its own section's fire.
+- Fire and smoke points by the ship's length, measured from its 3D model (1 / 2 / 3 / 5 instead of the game's three), each showing its own section's fire. The points sit on the ship's deck, placed by its actual hull geometry - the same deck-point algorithm as Alternative Damage Model (a shared kit file, not duplicated); ships whose hull gives no exact deck points keep the game's own ini points (the points are set as soon as the ship's hull is loaded, a moment after the spawn; the trace line marks every ship with ', deck points' or ', ini points').
 - The look of a fire by its strength (small / moderate / severe thresholds and smoke opacity are settings).
 - Funnel smoke of ships by engine type and load (Diesel, Steam, GasTurbine, Nuclear, Combined groups; each has its own editable density, lightness (black to white), thickness and duration from idle to full power; any single ship (Ships tab) or country (Countries tab) can get its own multipliers; `funnel_groups.txt` forces a ship into another group). A change of the engine mode affects only the new particles.
 - Columns of smoke of one ship overlap in the right order, and smoke and clouds overlap in the right order too; the smoke does not change its colour sharply at the horizon.
