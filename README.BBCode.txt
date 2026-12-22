@@ -2,7 +2,7 @@ Version 1.7.0.
 
 Special effects of the 3D picture in one mod with its own settings window: lights, fires, smoke and guns. Takes over the effects that were spread over Alternative Weapons Control, Alternative Damage Model and the rgreat Cumulative Pack.
 
-[b]Source code:[/b] [url=https://github.com/rgreat/SeaPower.AlternativeSpecialEffects]rgreat/SeaPower.AlternativeSpecialEffects[/url] - the mod's release repository: full source code and the released builds.
+Source code: [url=https://github.com/rgreat/SeaPower.AlternativeSpecialEffects]GitHub[/url]
 
 [h1]Mod require [b]RATS Keel[/b] or [b]Anchor Chain[/b][/h1]
 
@@ -55,7 +55,6 @@ Special effects of the 3D picture in one mod with its own settings window: light
 [h1]Compatibility[/h1]
 [list]
 [*]Supports Sea Power 0.9.2 (0.9.0 and later).
-[*]Loaders: RATS Keel or Anchor Chain.
 [*]Can be switched on/off in the game's Mods menu.
 [*]If you use Alternative Weapons Control, Alternative Damage Model or the rgreat Cumulative Pack, use their latest versions: the moved options are removed from them.
 [/list]
