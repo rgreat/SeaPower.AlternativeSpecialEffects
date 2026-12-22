@@ -2,6 +2,8 @@
 
 A Sea Power mod (BepInEx + RATS Keel or Anchor Chain) that collects the special effects of the 3D picture in one place and makes them tunable.
 
+**Source code:** [rgreat/SeaPower.AlternativeSpecialEffects](https://github.com/rgreat/SeaPower.AlternativeSpecialEffects) - the mod's release repository: full source code and the released builds.
+
 ## Features
 
 **Lights**
